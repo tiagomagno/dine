@@ -18,7 +18,7 @@ interface CredencialGateway {
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
     return (
         <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#FF5C01]' : 'bg-gray-200'}`}>
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#e9463c]' : 'bg-gray-200'}`}>
             <span className={`pointer-events-none block h-6 w-6 rounded-full bg-white shadow transition-transform duration-200 ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
         </button>
     );
@@ -120,7 +120,7 @@ export default function PagamentosPage() {
     if (isLoading) {
         return (
             <div className="flex-1 flex items-center justify-center p-8">
-                <Loader2 className="w-8 h-8 animate-spin text-[#FF5C01]" />
+                <Loader2 className="w-8 h-8 animate-spin text-[#e9463c]" />
             </div>
         );
     }
@@ -139,7 +139,7 @@ export default function PagamentosPage() {
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                        <div className="bg-[#FF5C01]/10 text-[#FF5C01] p-3 rounded-xl">
+                        <div className="bg-[#e9463c]/10 text-[#e9463c] p-3 rounded-xl">
                             <CreditCard className="w-6 h-6" />
                         </div>
                         <div>
@@ -160,7 +160,7 @@ export default function PagamentosPage() {
                             value={publicKey}
                             onChange={(e) => setPublicKey(e.target.value)}
                             placeholder={credencialAtual?.publicKey || 'APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'}
-                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all font-mono text-sm"
+                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all font-mono text-sm"
                         />
                     </div>
 
@@ -174,7 +174,7 @@ export default function PagamentosPage() {
                                 value={secretKey}
                                 onChange={(e) => setSecretKey(e.target.value)}
                                 placeholder={credencialAtual?.temSecretKey ? '••••••••••••••••' : 'APP_USR-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}
-                                className="w-full px-4 py-2.5 pr-11 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all font-mono text-sm"
+                                className="w-full px-4 py-2.5 pr-11 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all font-mono text-sm"
                             />
                             <button type="button" onClick={() => setShowSecretKey(!showSecretKey)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                                 {showSecretKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -192,7 +192,7 @@ export default function PagamentosPage() {
                                 value={webhookSecret}
                                 onChange={(e) => setWebhookSecret(e.target.value)}
                                 placeholder="••••••••••••••••"
-                                className="w-full px-4 py-2.5 pr-11 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all font-mono text-sm"
+                                className="w-full px-4 py-2.5 pr-11 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all font-mono text-sm"
                             />
                             <button type="button" onClick={() => setShowWebhookSecret(!showWebhookSecret)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                                 {showWebhookSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -214,7 +214,7 @@ export default function PagamentosPage() {
                     <button
                         onClick={handleSave}
                         disabled={isSaving}
-                        className="bg-[#FF5C01] hover:bg-[#e05101] text-white font-bold py-2.5 px-6 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-70"
+                        className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-bold py-2.5 px-6 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-70"
                     >
                         {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <ShieldCheck className="w-5 h-5" />}
                         Salvar Credenciais

@@ -6,11 +6,11 @@ import { BadRequestError } from '../types/errors.js';
 
 /** Valida cupom (público — cliente Dine Go) */
 export const validarCupom = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const { codigo, estabelecimentoId, total } = req.body;
+    const { codigo, estabelecimentoId, total, taxaEntrega } = req.body;
     if (!codigo || !estabelecimentoId || total === undefined) {
         throw new BadRequestError('codigo, estabelecimentoId e total são obrigatórios');
     }
-    const resultado = await cupomService.validar(estabelecimentoId, codigo, Number(total));
+    const resultado = await cupomService.validar(estabelecimentoId, codigo, Number(total), Number(taxaEntrega) || 0);
     res.json(resultado);
 });
 

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { User } from '@/types/auth';
 import { authService } from '@/services/auth.service';
-import Cookies from 'js-cookie';
+import { ApiError } from '@/services/api';
 
 interface AuthContextType {
     user: User | null;
@@ -17,14 +17,15 @@ const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
 // Lista de rotas que não exigem login
 const PUBLIC_ROUTES = [
-    '/', 
-    '/auth/login', 
-    '/auth/esqueci-senha', 
-    '/auth/resetar-senha', 
-    '/cadastro', 
+    '/',
+    '/auth/login',
+    '/auth/esqueci-senha',
+    '/auth/resetar-senha',
+    '/cadastro',
     '/boas-vindas',
     '/boas-vindas/completar-perfil',
-    '/acesso'
+    '/acesso',
+    '/operacao/login',
 ];
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -35,8 +36,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         const loadUser = async () => {
-            const token = Cookies.get('token');
-            const isPublicRoute = PUBLIC_ROUTES.includes(pathname) || pathname?.startsWith('/loja') || pathname?.startsWith('/pedido');
+            const token = localStorage.getItem('token');
+            // /superadmin tem seu próprio guard de autenticação (ver app/superadmin/layout.tsx),
+            // independente deste contexto — não deve ser gerenciado por aqui.
+            const isPublicRoute = PUBLIC_ROUTES.includes(pathname)
+                || pathname?.startsWith('/loja')
+                || pathname?.startsWith('/pedido')
+                || pathname?.startsWith('/superadmin');
 
             if (token) {
                 try {
@@ -44,13 +50,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     setUser(userData);
                     localStorage.setItem('user', JSON.stringify(userData));
                 } catch (error) {
-                    if (!isPublicRoute) {
-                        logout();
-                    } else {
-                        Cookies.remove('token');
-                        localStorage.removeItem('user');
-                        setUser(null);
+                    // Só desloga quando o servidor confirma que o token é
+                    // inválido/expirado (401/403). Qualquer outra falha —
+                    // rate limit (429), erro 5xx, instabilidade de rede —
+                    // é transitória: derrubar a sessão nesses casos expulsa
+                    // o usuário do painel por um problema que não é dele.
+                    const statusInvalido = error instanceof ApiError && (error.status === 401 || error.status === 403);
+                    if (statusInvalido) {
+                        if (!isPublicRoute) {
+                            logout();
+                        } else {
+                            localStorage.removeItem('token');
+                            localStorage.removeItem('user');
+                            setUser(null);
+                        }
                     }
+                    // Falha transitória: mantém o token e o `user` atual (se
+                    // houver) intactos — a próxima navegação tenta de novo.
                 }
             } else {
                 if (!isPublicRoute) {
@@ -72,7 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (!token) throw new Error('Token não recebido do servidor');
             if (!user)  throw new Error('Dados do usuário não recebidos do servidor');
 
-            Cookies.set('token', token, { expires: 1 });
+            localStorage.setItem('token', token);
             localStorage.setItem('user', JSON.stringify(user));
             setUser(user);
 
@@ -109,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (userData) role = JSON.parse(userData)?.role ?? '';
         } catch { /* noop */ }
 
-        Cookies.remove('token');
+        localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
 

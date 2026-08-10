@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { uploadMiddleware } from '../middlewares/upload.middleware.js';
+import { uploadMiddleware, validateMagicBytes } from '../middlewares/upload.middleware.js';
 import { authMiddleware, adminMiddleware } from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -14,6 +14,7 @@ router.post(
     authMiddleware,
     adminMiddleware,
     uploadMiddleware.single('file'),
+    validateMagicBytes,
     (req: Request, res: Response): void => {
         try {
             if (!req.file) {

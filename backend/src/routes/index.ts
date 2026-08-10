@@ -19,6 +19,9 @@ import gatewayRoutes from './gateway.routes.js';
 import pagamentoRoutes from './pagamento.routes.js';
 import avaliacaoRoutes from './avaliacao.routes.js';
 import cupomRoutes from './cupom.routes.js';
+import areaEntregaRoutes from './areaEntrega.routes.js';
+import bannerRoutes from './banner.routes.js';
+import usuarioRoutes from './usuario.routes.js';
 import expedicaoRoutes from './expedicao.routes.js';
 import transacaoRoutes from './transacao.routes.js';
 import entregadorRoutes from './entregador.routes.js';
@@ -85,6 +88,9 @@ router.use('/gateways', gatewayRoutes);
 router.use('/pagamentos-parciais', pagamentoRoutes);
 router.use('/avaliacoes', avaliacaoRoutes);
 router.use('/cupons', cupomRoutes);
+router.use('/areas-entrega', areaEntregaRoutes);
+router.use('/banners', bannerRoutes);
+router.use('/usuarios', usuarioRoutes);
 router.use('/expedicao', expedicaoRoutes);
 router.use('/transacoes', transacaoRoutes);
 router.use('/delivery', entregadorRoutes);
@@ -125,7 +131,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user1 = await prisma.usuario.findUnique({ where: { email: 'carlos@bar.com' } });
     if (!user1) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab1.id } }, nome: 'Carlos Almeida', email: 'carlos@bar.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab1.id, tipo: 'admin' } }, nome: 'Carlos Almeida', email: 'carlos@bar.com', senhaHash }
         });
     }
 
@@ -155,7 +161,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user2 = await prisma.usuario.findUnique({ where: { email: 'mariana@rest.com' } });
     if (!user2) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab2.id } }, nome: 'Mariana Lopes', email: 'mariana@rest.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab2.id, tipo: 'admin' } }, nome: 'Mariana Lopes', email: 'mariana@rest.com', senhaHash }
         });
     }
 
@@ -181,7 +187,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user3 = await prisma.usuario.findUnique({ where: { email: 'ricardo@mix.com' } });
     if (!user3) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab3.id } }, nome: 'Ricardo', email: 'ricardo@mix.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab3.id, tipo: 'admin' } }, nome: 'Ricardo', email: 'ricardo@mix.com', senhaHash }
         });
     }
 

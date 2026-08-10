@@ -28,13 +28,16 @@ export const atualizarStatusPedidoSchema = z.object({
     }),
     body: z.object({
         status: z.enum([
-            'criado',
+            'recebido',
             'aguardando_pagamento',
             'pago',
+            'confirmado',
             'em_preparo',
             'pronto',
+            'saiu_para_entrega',
             'entregue',
             'cancelado',
+            'recusado',
         ]),
     }),
 });

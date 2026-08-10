@@ -1,0 +1,29 @@
+{
+  "testCommand": "node scripts/run-all-tests.mjs",
+  "reporter": "jest-json",
+  "reporterOutputFile": ".spec/verification/raw.json",
+  "testGlobs": [
+    "backend/src/__tests__/**",
+    "backend/src/**/*.test.*",
+    "backend/src/**/*.spec.*",
+    "frontend/__tests__/**",
+    "frontend/**/*.test.*",
+    "frontend/**/*.spec.*"
+  ],
+  "srcGlobs": [],
+  "ignoreGlobs": [
+    "node_modules/**",
+    ".git/**",
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    ".spec/**",
+    "backend/node_modules/**",
+    "backend/dist/**",
+    "backend/coverage/**",
+    "frontend/node_modules/**",
+    "frontend/.next/**",
+    "frontend/out/**",
+    "frontend/build/**"
+  ]
+}

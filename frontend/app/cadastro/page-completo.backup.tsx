@@ -69,16 +69,16 @@ function ProgressBar({ currentStep }: { currentStep: number }) {
                 <div key={tab.step} className="flex flex-col items-center gap-1 min-w-0" style={{ width: `${100 / TABS.length}%` }}>
                     <span
                         className={`text-[10px] font-semibold truncate w-full text-center leading-tight transition-colors ${tab.step < currentStep
-                            ? 'text-[#FF5C01]'
+                            ? 'text-[#e9463c]'
                             : tab.step === currentStep
-                                ? 'text-[#FF5C01]'
+                                ? 'text-[#e9463c]'
                                 : 'text-gray-300'
                             }`}
                     >
                         {tab.label}
                     </span>
                     <div
-                        className={`w-full h-1 rounded-full transition-all duration-500 ${tab.step <= currentStep ? 'bg-[#FF5C01]' : 'bg-gray-200'
+                        className={`w-full h-1 rounded-full transition-all duration-500 ${tab.step <= currentStep ? 'bg-[#e9463c]' : 'bg-gray-200'
                             }`}
                     />
                 </div>
@@ -110,7 +110,7 @@ function NavButtons({ onBack, isLast, isLoading, backLabel = 'Voltar', nextLabel
             <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-[#FF5C01] hover:bg-[#e05101] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 group transition-all disabled:opacity-60"
+                className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 group transition-all disabled:opacity-60"
             >
                 {isLoading && <Loader2 className="animate-spin h-4 w-4" />}
                 {nextLabel}
@@ -152,7 +152,7 @@ function Step1({ data, onChange, onNext }: Step1Props) {
                     <input id="nome_fantasia" type="text" required value={data.nomeFantasia}
                         onChange={(e) => onChange('nomeFantasia', e.target.value)}
                         placeholder="Como seus clientes conhecem seu negócio?"
-                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
                 </div>
                 <div className="md:col-span-2">
                     <div className="flex justify-between items-baseline mb-2">
@@ -162,21 +162,21 @@ function Step1({ data, onChange, onNext }: Step1Props) {
                     <input id="razao_social" type="text" value={data.razaoSocial}
                         onChange={(e) => onChange('razaoSocial', e.target.value)}
                         placeholder="Nome jurídico da empresa"
-                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
                 </div>
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="cnpj">CNPJ</label>
                     <input id="cnpj" type="text" value={data.cnpj}
                         onChange={(e) => onChange('cnpj', e.target.value)}
                         placeholder="00.000.000/0000-00"
-                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none shadow-sm" />
                 </div>
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="tipo_estabelecimento">Tipo de Estabelecimento</label>
                     <div className="relative">
                         <select id="tipo_estabelecimento" value={data.tipoEstabelecimento}
                             onChange={(e) => onChange('tipoEstabelecimento', e.target.value)}
-                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 transition-all outline-none appearance-none shadow-sm">
+                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 transition-all outline-none appearance-none shadow-sm">
                             <option value="" disabled>Selecione...</option>
                             <option value="restaurante">Restaurante</option>
                             <option value="bar">Bar / Pub</option>
@@ -195,10 +195,10 @@ function Step1({ data, onChange, onNext }: Step1Props) {
             <div className="mt-auto pt-6 border-t border-gray-100 flex items-center justify-between">
                 <p className="text-sm text-gray-500">
                     Já possui cadastro?{' '}
-                    <Link href="/auth/login" className="text-[#FF5C01] font-bold hover:underline">Entrar</Link>
+                    <Link href="/auth/login" className="text-[#e9463c] font-bold hover:underline">Entrar</Link>
                 </p>
                 <button type="submit"
-                    className="bg-[#FF5C01] hover:bg-[#e05101] text-white font-semibold py-3 px-8 rounded-lg shadow-md shadow-orange-500/20 flex items-center gap-2 group transition-all transform hover:-translate-y-0.5">
+                    className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-md shadow-orange-500/20 flex items-center gap-2 group transition-all transform hover:-translate-y-0.5">
                     Próximo Passo
                     <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform text-xl">arrow_forward</span>
                 </button>
@@ -279,9 +279,9 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                             <input id="cep" type="text" value={data.cep}
                                 onChange={(e) => onChange('cep', e.target.value)}
                                 placeholder="00000-000"
-                                className="w-full pl-4 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                                className="w-full pl-4 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                             <button type="button" onClick={buscarCep} disabled={buscandoCep}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#FF5C01] transition-colors">
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#e9463c] transition-colors">
                                 {buscandoCep
                                     ? <Loader2 className="h-5 w-5 animate-spin" />
                                     : <span className="material-symbols-outlined text-xl">search</span>
@@ -291,7 +291,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                     </div>
                     <div className="pb-3">
                         <a href="https://buscacepinter.correios.com.br/" target="_blank" rel="noreferrer"
-                            className="text-sm text-[#FF5C01] hover:underline font-medium">
+                            className="text-sm text-[#e9463c] hover:underline font-medium">
                             Não sei meu CEP
                         </a>
                     </div>
@@ -304,14 +304,14 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                         <input id="logradouro" type="text" value={data.logradouro}
                             onChange={(e) => onChange('logradouro', e.target.value)}
                             placeholder="Rua, Avenida..."
-                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                     </div>
                     <div className="col-span-1">
                         <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="numero">Número</label>
                         <input id="numero" type="text" value={data.numero}
                             onChange={(e) => onChange('numero', e.target.value)}
                             placeholder="123"
-                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                     </div>
                 </div>
 
@@ -322,7 +322,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                         <input id="bairro" type="text" value={data.bairro}
                             onChange={(e) => onChange('bairro', e.target.value)}
                             placeholder="Centro"
-                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="complemento">
@@ -331,7 +331,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                         <input id="complemento" type="text" value={data.complemento}
                             onChange={(e) => onChange('complemento', e.target.value)}
                             placeholder="Apto, Sala..."
-                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                     </div>
                 </div>
 
@@ -339,13 +339,13 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                 <div className="grid grid-cols-3 gap-4">
                     <div className="col-span-2">
                         <label className="block text-sm font-medium text-gray-700 mb-1.5" htmlFor="cidade">
-                            Cidade {loadingCidades && <span className="text-xs font-normal text-[#FF5C01]">(Carregando...)</span>}
+                            Cidade {loadingCidades && <span className="text-xs font-normal text-[#e9463c]">(Carregando...)</span>}
                         </label>
                         <div className="relative">
                             <select id="cidade" value={data.cidade}
                                 onChange={(e) => onChange('cidade', e.target.value)}
                                 disabled={loadingCidades || cidades.length === 0}
-                                className="w-full pl-4 pr-8 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 appearance-none outline-none disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed">
+                                className="w-full pl-4 pr-8 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 appearance-none outline-none disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed">
                                 <option value="" disabled>Selecione...</option>
                                 {cidades.map((cidade) => <option key={cidade} value={cidade}>{cidade}</option>)}
                             </select>
@@ -357,7 +357,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                         <div className="relative">
                             <select id="estado" value={data.estado}
                                 onChange={(e) => onChange('estado', e.target.value)}
-                                className="w-full pl-4 pr-8 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 appearance-none outline-none">
+                                className="w-full pl-4 pr-8 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 appearance-none outline-none">
                                 {ESTADOS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
                             </select>
                             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none text-xl">expand_more</span>
@@ -371,7 +371,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                 {/* Contato Público */}
                 <div>
                     <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                        <span className="material-symbols-outlined text-[#FF5C01]">contacts</span>
+                        <span className="material-symbols-outlined text-[#e9463c]">contacts</span>
                         Contato Público
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -382,7 +382,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                                 <input id="telefone_comercial" type="tel" value={data.telefoneComercial}
                                     onChange={(e) => onChange('telefoneComercial', e.target.value)}
                                     placeholder="(00) 0000-0000"
-                                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                             </div>
                         </div>
                         <div>
@@ -392,7 +392,7 @@ function Step2({ data, onChange, onNext, onBack }: Step2Props) {
                                 <input id="instagram" type="text" value={data.instagram}
                                     onChange={(e) => onChange('instagram', e.target.value)}
                                     placeholder="seurestaurante"
-                                    className="w-full pl-9 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] text-gray-900 placeholder-gray-400 transition-all outline-none" />
+                                    className="w-full pl-9 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] text-gray-900 placeholder-gray-400 transition-all outline-none" />
                             </div>
                         </div>
                     </div>
@@ -451,7 +451,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="nome-gestor">Nome do Gestor</label>
                     <div className="relative group">
-                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#FF5C01] transition-colors text-[22px]">person</span>
+                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#e9463c] transition-colors text-[22px]">person</span>
                         <input
                             id="nome-gestor"
                             type="text"
@@ -459,7 +459,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                             value={data.nomeGestor}
                             onChange={(e) => onChange('nomeGestor', e.target.value)}
                             placeholder="Nome completo do responsável"
-                            className="w-full pl-12 pr-4 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
+                            className="w-full pl-12 pr-4 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
                         />
                     </div>
                 </div>
@@ -468,7 +468,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="email-gestor">E-mail de Acesso</label>
                     <div className="relative group">
-                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#FF5C01] transition-colors text-[22px]">mail</span>
+                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#e9463c] transition-colors text-[22px]">mail</span>
                         <input
                             id="email-gestor"
                             type="email"
@@ -476,7 +476,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                             value={data.emailGestor}
                             onChange={(e) => onChange('emailGestor', e.target.value)}
                             placeholder="email@exemplo.com.br"
-                            className="w-full pl-12 pr-4 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
+                            className="w-full pl-12 pr-4 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
                         />
                     </div>
                     <p className="text-xs text-gray-500 mt-2 ml-1">Este e-mail será usado para login e recuperação de senha.</p>
@@ -486,7 +486,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                 <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2" htmlFor="senha-gestor">Senha de Acesso</label>
                     <div className="relative mb-3 group">
-                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#FF5C01] transition-colors text-[22px]">lock</span>
+                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#e9463c] transition-colors text-[22px]">lock</span>
                         <input
                             id="senha-gestor"
                             type={showSenha ? 'text' : 'password'}
@@ -494,7 +494,7 @@ function Step3({ data, onChange, onNext, onBack }: Step3Props) {
                             value={data.senhaGestor}
                             onChange={(e) => onChange('senhaGestor', e.target.value)}
                             placeholder="Crie uma senha segura"
-                            className="w-full pl-12 pr-12 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
+                            className="w-full pl-12 pr-12 py-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] transition-all outline-none shadow-sm text-gray-900 placeholder-gray-400"
                         />
                         <button
                             type="button"
@@ -563,7 +563,7 @@ function StepPlaceholder({ title, subtitle, onBack, onNext, isLast = false, isLo
 function SidebarStep1() {
     return (
         <div className="relative z-10 flex flex-col items-center text-center px-8 gap-5">
-            <div className="w-16 h-16 bg-[#FF5C01] rounded-2xl flex items-center justify-center shadow-xl">
+            <div className="w-16 h-16 bg-[#e9463c] rounded-2xl flex items-center justify-center shadow-xl">
                 <span className="material-symbols-outlined text-white text-3xl">restaurant_menu</span>
             </div>
             <div>
@@ -578,7 +578,7 @@ function SidebarStep1() {
                 ].map(({ icon, text }) => (
                     <div key={icon} className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-[#FF5C01] text-lg">{icon}</span>
+                            <span className="material-symbols-outlined text-[#e9463c] text-lg">{icon}</span>
                         </div>
                         <span className="text-white/70 text-sm">{text}</span>
                     </div>
@@ -650,7 +650,7 @@ function SidebarStep3() {
                     ].map(({ icon, text }) => (
                         <div key={icon} className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                                <span className="material-symbols-outlined text-[#FF5C01] text-base">{icon}</span>
+                                <span className="material-symbols-outlined text-[#e9463c] text-base">{icon}</span>
                             </div>
                             <span className="text-white/70 text-sm">{text}</span>
                         </div>
@@ -688,7 +688,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
             role="switch"
             aria-checked={checked}
             onClick={() => onChange(!checked)}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#FF5C01]' : 'bg-gray-200'
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#e9463c]' : 'bg-gray-200'
                 }`}
         >
             <span
@@ -714,7 +714,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                     <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                            <div className="bg-[#FF5C01]/10 text-[#FF5C01] p-3 rounded-xl">
+                            <div className="bg-[#e9463c]/10 text-[#e9463c] p-3 rounded-xl">
                                 <span className="material-symbols-outlined text-2xl">two_wheeler</span>
                             </div>
                             <div>
@@ -733,7 +733,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                         type="number" min="1" max="100"
                                         value={data.raioEntrega}
                                         onChange={(e) => onChange('raioEntrega', e.target.value)}
-                                        className="w-full rounded-lg border border-gray-200 bg-white text-gray-900 focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] pl-4 pr-10 py-2.5 text-sm outline-none shadow-sm"
+                                        className="w-full rounded-lg border border-gray-200 bg-white text-gray-900 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] pl-4 pr-10 py-2.5 text-sm outline-none shadow-sm"
                                     />
                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs font-medium">km</span>
                                 </div>
@@ -745,7 +745,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                         type="number" min="10" max="180"
                                         value={data.tempoMedioEntrega}
                                         onChange={(e) => onChange('tempoMedioEntrega', e.target.value)}
-                                        className="w-full rounded-lg border border-gray-200 bg-white text-gray-900 focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] pl-4 pr-10 py-2.5 text-sm outline-none shadow-sm"
+                                        className="w-full rounded-lg border border-gray-200 bg-white text-gray-900 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] pl-4 pr-10 py-2.5 text-sm outline-none shadow-sm"
                                     />
                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs font-medium">min</span>
                                 </div>
@@ -765,10 +765,10 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                             <div
                                 key={field}
                                 onClick={() => onChange(field, !data[field])}
-                                className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#FF5C01]/40 transition-all cursor-pointer group"
+                                className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#e9463c]/40 transition-all cursor-pointer group"
                             >
                                 <div className="flex items-center gap-3">
-                                    <div className={`p-2 rounded-lg transition-colors ${data[field] ? 'bg-[#FF5C01] text-white' : 'bg-[#FF5C01]/10 text-[#FF5C01]'}`}>
+                                    <div className={`p-2 rounded-lg transition-colors ${data[field] ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}>
                                         <span className="material-symbols-outlined text-xl">{icon}</span>
                                     </div>
                                     <h3 className="font-bold text-sm text-gray-900">{label}</h3>
@@ -803,7 +803,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                             const end = data[field].split(' - ')[1] || '23:00';
                                             onChange(field, `${e.target.value} - ${end}`);
                                         }}
-                                        className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none text-center cursor-pointer appearance-none"
+                                        className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none text-center cursor-pointer appearance-none"
                                         style={{ backgroundImage: 'none' }}
                                     >
                                         {Array.from({ length: 24 }).map((_, i) => {
@@ -818,7 +818,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                             const start = data[field].split(' - ')[0] || '10:00';
                                             onChange(field, `${start} - ${e.target.value}`);
                                         }}
-                                        className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none text-center cursor-pointer appearance-none"
+                                        className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none text-center cursor-pointer appearance-none"
                                         style={{ backgroundImage: 'none' }}
                                     >
                                         {Array.from({ length: 24 }).map((_, i) => {
@@ -880,8 +880,8 @@ function Step5({ data, onChange, onNext, onBack, isLoading }: Step5Props) {
             {/* Checkboxes */}
             <div className="space-y-3 mb-6">
                 {[
-                    { field: 'aceitaTermos' as const, required: true, label: (<>Li e aceito os <a href="#" className="text-[#FF5C01] font-semibold hover:underline">Termos de Uso</a></>) },
-                    { field: 'aceitaPrivacidade' as const, required: true, label: (<>Aceito a <a href="#" className="text-[#FF5C01] font-semibold hover:underline">Política de Privacidade</a></>) },
+                    { field: 'aceitaTermos' as const, required: true, label: (<>Li e aceito os <a href="#" className="text-[#e9463c] font-semibold hover:underline">Termos de Uso</a></>) },
+                    { field: 'aceitaPrivacidade' as const, required: true, label: (<>Aceito a <a href="#" className="text-[#e9463c] font-semibold hover:underline">Política de Privacidade</a></>) },
                     { field: 'autorizaLgpd' as const, required: true, label: 'Autorizo o tratamento de meus dados conforme a LGPD' },
                 ].map(({ field, label }) => (
                     <label key={field} className="flex items-start gap-3 cursor-pointer p-3 rounded-lg hover:bg-gray-50 transition-colors">
@@ -889,7 +889,7 @@ function Step5({ data, onChange, onNext, onBack, isLoading }: Step5Props) {
                             type="checkbox"
                             checked={data[field]}
                             onChange={(e) => onChange(field, e.target.checked)}
-                            className="mt-0.5 h-5 w-5 rounded border-gray-300 text-[#FF5C01] focus:ring-[#FF5C01]/20 cursor-pointer"
+                            className="mt-0.5 h-5 w-5 rounded border-gray-300 text-[#e9463c] focus:ring-[#e9463c]/20 cursor-pointer"
                         />
                         <span className="text-sm font-medium text-gray-700">{label}</span>
                     </label>
@@ -900,7 +900,7 @@ function Step5({ data, onChange, onNext, onBack, isLoading }: Step5Props) {
                             type="checkbox"
                             checked={data.receberNovidades}
                             onChange={(e) => onChange('receberNovidades', e.target.checked)}
-                            className="mt-0.5 h-5 w-5 rounded border-gray-300 text-[#FF5C01] focus:ring-[#FF5C01]/20 cursor-pointer"
+                            className="mt-0.5 h-5 w-5 rounded border-gray-300 text-[#e9463c] focus:ring-[#e9463c]/20 cursor-pointer"
                         />
                         <span className="text-sm text-gray-500">Desejo receber novidades e promoções por e-mail <span className="text-gray-400">(Opcional)</span></span>
                     </label>
@@ -914,7 +914,7 @@ function Step5({ data, onChange, onNext, onBack, isLoading }: Step5Props) {
                 <button
                     type="submit"
                     disabled={isLoading}
-                    className="bg-[#FF5C01] hover:bg-[#e05101] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center gap-2 group transition-all disabled:opacity-60"
+                    className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center gap-2 group transition-all disabled:opacity-60"
                 >
                     {isLoading && <Loader2 className="animate-spin h-4 w-4" />}
                     Finalizar Cadastro
@@ -948,7 +948,7 @@ function SidebarStep4() {
                     ].map(({ icon, text }) => (
                         <div key={icon} className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                                <span className="material-symbols-outlined text-[#FF5C01] text-base">{icon}</span>
+                                <span className="material-symbols-outlined text-[#e9463c] text-base">{icon}</span>
                             </div>
                             <span className="text-white/70 text-sm">{text}</span>
                         </div>
@@ -989,7 +989,7 @@ function SidebarStep5() {
                         { icon: 'security', label: 'Seguro', sub: 'ISO 27001' },
                     ].map(({ icon, label, sub }) => (
                         <div key={icon} className="flex flex-col items-center p-4 bg-white/5 rounded-xl border border-white/10 text-center">
-                            <span className="material-symbols-outlined text-2xl text-[#FF5C01] mb-2">{icon}</span>
+                            <span className="material-symbols-outlined text-2xl text-[#e9463c] mb-2">{icon}</span>
                             <h4 className="font-bold text-white text-xs uppercase tracking-wide">{label}</h4>
                             <p className="text-[10px] text-green-100/60 mt-1">{sub}</p>
                         </div>
@@ -1008,8 +1008,8 @@ function StepSuccess() {
             {/* Top Navigation Bar */}
             <header className="flex items-center justify-between whitespace-nowrap border-b border-solid border-slate-200 bg-white px-6 py-4 md:px-10 lg:px-40">
                 <div className="flex items-center gap-4">
-                    <div className="w-8 h-8 text-[#FF5C01] bg-[#FF5C01]/10 rounded-lg flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[#FF5C01]">restaurant_menu</span>
+                    <div className="w-8 h-8 text-[#e9463c] bg-[#e9463c]/10 rounded-lg flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[#e9463c]">restaurant_menu</span>
                     </div>
                     <h2 className="text-slate-900 text-xl font-bold leading-tight tracking-tight">Dine</h2>
                 </div>
@@ -1022,13 +1022,13 @@ function StepSuccess() {
 
             {/* Main Content Area */}
             <main className="flex-grow flex items-center justify-center px-4 py-12 relative overflow-hidden">
-                <div className="absolute top-1/4 left-10 w-64 h-64 bg-[#FF5C01]/10 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
+                <div className="absolute top-1/4 left-10 w-64 h-64 bg-[#e9463c]/10 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
                 <div className="absolute bottom-1/4 right-10 w-72 h-72 bg-orange-200/20 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
 
                 <div className="max-w-[640px] w-full mx-auto">
                     <div className="bg-white rounded-2xl shadow-xl p-8 md:p-12 text-center border border-slate-100 relative overflow-hidden">
                         {/* Top Decorative Line */}
-                        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-orange-300 via-[#FF5C01] to-orange-300"></div>
+                        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-orange-300 via-[#e9463c] to-orange-300"></div>
 
                         {/* Celebratory Icon */}
                         <div className="mb-8 flex justify-center">
@@ -1051,11 +1051,11 @@ function StepSuccess() {
                         {/* Action Card Section */}
                         <div className="bg-slate-50 rounded-xl p-6 mb-8 border border-slate-100">
                             <div className="flex flex-col gap-4">
-                                <div className="flex items-center gap-2 justify-center text-[#FF5C01] font-bold uppercase tracking-wider text-xs">
+                                <div className="flex items-center gap-2 justify-center text-[#e9463c] font-bold uppercase tracking-wider text-xs">
                                     <span className="material-symbols-outlined text-sm">rocket_launch</span>
                                     Próximos Passos
                                 </div>
-                                <button onClick={() => router.push('/admin/dashboard')} className="w-full cursor-pointer flex items-center justify-center rounded-lg h-12 px-6 bg-[#FF5C01] hover:bg-[#e05101] text-white text-base font-bold shadow-lg shadow-orange-500/20 transition-all duration-200 transform hover:-translate-y-0.5">
+                                <button onClick={() => router.push('/admin/dashboard')} className="w-full cursor-pointer flex items-center justify-center rounded-lg h-12 px-6 bg-[#e9463c] hover:bg-[#d42e24] text-white text-base font-bold shadow-lg shadow-orange-500/20 transition-all duration-200 transform hover:-translate-y-0.5">
                                     <span className="mr-2">Acessar meu Painel</span>
                                     <span className="material-symbols-outlined text-sm">arrow_forward</span>
                                 </button>
@@ -1152,8 +1152,8 @@ export default function CadastroPage() {
                 <div className="max-w-[1280px] mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
                     {/* Logo — lado esquerdo */}
                     <div className="flex items-center gap-2 font-bold text-xl text-gray-900 shrink-0">
-                        <div className="bg-[#FF5C01]/10 p-1.5 rounded-lg">
-                            <span className="material-symbols-outlined text-[#FF5C01] text-xl">restaurant_menu</span>
+                        <div className="bg-[#e9463c]/10 p-1.5 rounded-lg">
+                            <span className="material-symbols-outlined text-[#e9463c] text-xl">restaurant_menu</span>
                         </div>
                         <span className="hidden sm:inline">Dine</span>
                     </div>

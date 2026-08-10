@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { Loader2, Store, MapPin, ShieldCheck, Settings } from 'lucide-react';
+import { Loader2, Store, MapPin, ShieldCheck, Settings, Palette } from 'lucide-react';
+import { obterHorarios, DIAS_SEMANA_LABEL, type HorariosSemana } from '@/lib/horario';
 
 interface FormData {
     nomeFantasia: string; razaoSocial: string; cnpj: string;
@@ -12,8 +13,10 @@ interface FormData {
     nomeGestor: string; emailGestor: string; senhaGestor: string;
     aceitaDelivery: boolean; raioEntrega: string; tempoMedioEntrega: string;
     aceitaRetirada: boolean; aceitaConsumoLocal: boolean;
-    horarioSegSex: string; horarioSabDom: string;
+    horarios: HorariosSemana; pausaManual: boolean;
     pedidoMinimo: string; // vazio = sem pedido mínimo; valor = R$ XX
+    formasPagamento: string[];
+    corPrimaria: string;
 }
 
 const INITIAL_FORM: FormData = {
@@ -23,15 +26,25 @@ const INITIAL_FORM: FormData = {
     nomeGestor: '', emailGestor: '', senhaGestor: '',
     aceitaDelivery: true, raioEntrega: '5', tempoMedioEntrega: '45',
     aceitaRetirada: true, aceitaConsumoLocal: false,
-    horarioSegSex: '10:00 - 23:00', horarioSabDom: '11:00 - 00:00',
+    horarios: obterHorarios(null), pausaManual: false,
     pedidoMinimo: '',
+    formasPagamento: ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito'],
+    corPrimaria: '#F26B21',
 };
+
+const FORMAS_PAGAMENTO_OPCOES = [
+    { id: 'pix', label: 'PIX', icone: '📱' },
+    { id: 'dinheiro', label: 'Dinheiro', icone: '💵' },
+    { id: 'cartao_credito', label: 'Cartão de Crédito', icone: '💳' },
+    { id: 'cartao_debito', label: 'Cartão de Débito', icone: '💳' },
+];
 
 const TABS = [
     { id: 'negocio', label: 'Dados do Negócio', icon: <Store className="w-5 h-5" /> },
     { id: 'endereco', label: 'Endereço e Contato', icon: <MapPin className="w-5 h-5" /> },
     { id: 'responsavel', label: 'Responsável', icon: <ShieldCheck className="w-5 h-5" /> },
     { id: 'operacao', label: 'Operação', icon: <Settings className="w-5 h-5" /> },
+    { id: 'loja', label: 'Loja Online', icon: <Palette className="w-5 h-5" /> },
 ];
 
 function calcPasswordStrength(password: string) {
@@ -63,7 +76,7 @@ function maskTelefone(value: string): string {
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
     return (
         <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#FF5C01]' : 'bg-gray-200'}`}>
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${checked ? 'bg-[#e9463c]' : 'bg-gray-200'}`}>
             <span className={`pointer-events-none block h-6 w-6 rounded-full bg-white shadow transition-transform duration-200 ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
         </button>
     );
@@ -82,6 +95,7 @@ export default function ConfiguracoesPage() {
     const [showSenha, setShowSenha] = useState(false);
     const strength = calcPasswordStrength(data.senhaGestor);
     const [pendingChange, setPendingChange] = useState<{ field: keyof FormData; value: boolean } | null>(null);
+    const [cupons, setCupons] = useState<{ id: string; codigo: string }[]>([]);
 
     useEffect(() => {
         const token = localStorage.getItem('token');
@@ -133,14 +147,23 @@ export default function ConfiguracoesPage() {
                         aceitaRetirada: cfg.aceitaRetirada ?? true,
                         raioEntrega: cfg.raioEntrega || '5',
                         tempoMedioEntrega: cfg.tempoMedioEntrega || '45',
-                        horarioSegSex: cfg.horarioSegSex || '10:00 - 23:00',
-                        horarioSabDom: cfg.horarioSabDom || '11:00 - 00:00',
+                        horarios: obterHorarios(cfg),
+                        pausaManual: cfg.pausaManual === true,
                         pedidoMinimo: typeof cfg.pedidoMinimo === 'number' ? (cfg.pedidoMinimo > 0 ? cfg.pedidoMinimo.toFixed(2) : '') : (cfg.pedidoMinimo ?? ''),
+                        formasPagamento: Array.isArray(cfg.formasPagamento) && cfg.formasPagamento.length > 0
+                            ? cfg.formasPagamento
+                            : ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito'],
+                        corPrimaria: cfg.corPrimaria || '#F26B21',
                     }));
                 } else {
                     toast.error('Sessão expirada. Faça login novamente.');
                     router.replace('/auth/login');
                 }
+
+                const apiUrl2 = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+                const baseUrl2 = apiUrl2.replace(/\/api\/?$/, '');
+                const cuponsRes = await fetch(`${baseUrl2}/api/cupons`, { headers: { 'Authorization': `Bearer ${token}` } });
+                if (cuponsRes.ok) setCupons(await cuponsRes.json());
             } catch (error) {
                 console.error('Error fetching config data:', error);
             } finally {
@@ -190,6 +213,13 @@ export default function ConfiguracoesPage() {
         setFormData(prev => ({ ...prev, [field]: value }));
     };
 
+    const atualizarHorarioDia = (dia: string, patch: Partial<HorariosSemana[string]>) => {
+        setFormData(prev => ({
+            ...prev,
+            horarios: { ...prev.horarios, [dia]: { ...prev.horarios[dia], ...patch } },
+        }));
+    };
+
     const handleToggleModality = (field: keyof FormData, v: boolean) => {
         if (field === 'aceitaDelivery' || field === 'aceitaConsumoLocal') {
             setPendingChange({ field, value: v });
@@ -203,6 +233,22 @@ export default function ConfiguracoesPage() {
             onChange(pendingChange.field, pendingChange.value);
             setPendingChange(null);
         }
+    };
+
+    const toggleFormaPagamento = (id: string) => {
+        setFormData(prev => {
+            const ativo = prev.formasPagamento.includes(id);
+            if (ativo && prev.formasPagamento.length === 1) {
+                toast.error('Mantenha ao menos uma forma de pagamento ativa');
+                return prev;
+            }
+            return {
+                ...prev,
+                formasPagamento: ativo
+                    ? prev.formasPagamento.filter(f => f !== id)
+                    : [...prev.formasPagamento, id],
+            };
+        });
     };
 
     const buscarCep = async () => {
@@ -232,13 +278,15 @@ export default function ConfiguracoesPage() {
             const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
             const baseUrl = apiUrl.replace(/\/api\/?$/, '');
 
+            const payload = { ...data };
+
             const response = await fetch(`${baseUrl}/api/auth/me/estabelecimento`, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(payload)
             });
 
             if (!response.ok) {
@@ -259,7 +307,7 @@ export default function ConfiguracoesPage() {
     if (isLoading) {
         return (
             <div className="flex-1 flex items-center justify-center p-8">
-                <Loader2 className="w-8 h-8 animate-spin text-[#FF5C01]" />
+                <Loader2 className="w-8 h-8 animate-spin text-[#e9463c]" />
             </div>
         );
     }
@@ -287,7 +335,7 @@ export default function ConfiguracoesPage() {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`flex items-center gap-3 px-4 py-2.5 ml-2 rounded-xl transition-all font-medium text-sm text-left ${activeTab === tab.id
-                                ? 'bg-[#FF5C01]/10 text-[#FF5C01] shadow-sm ring-1 ring-[#FF5C01]/20'
+                                ? 'bg-[#e9463c]/10 text-[#e9463c] shadow-sm ring-1 ring-[#e9463c]/20'
                                 : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                                 }`}
                         >
@@ -309,13 +357,13 @@ export default function ConfiguracoesPage() {
                                     <label className="block text-sm font-semibold text-gray-700 mb-2">Nome Fantasia <span className="text-red-500">*</span></label>
                                     <input type="text" value={data.nomeFantasia} onChange={(e) => onChange('nomeFantasia', e.target.value)}
                                         placeholder="Como seus clientes conhecem seu negócio?"
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                                 <div className="md:col-span-2">
                                     <label className="block text-sm font-semibold text-gray-700 mb-2">Razão Social (Opcional)</label>
                                     <input type="text" value={data.razaoSocial} onChange={(e) => onChange('razaoSocial', e.target.value)}
                                         placeholder="Nome jurídico da empresa"
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-2">CNPJ / CPF <span className="text-red-500">*</span></label>
@@ -327,7 +375,7 @@ export default function ConfiguracoesPage() {
                                             onChange('cnpj', v);
                                         }}
                                         placeholder="00.000.000/0000-00 ou 000.000.000-00"
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                             </div>
                         </div>
@@ -343,15 +391,15 @@ export default function ConfiguracoesPage() {
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">CEP <span className="text-red-500">*</span></label>
                                     <div className="relative">
                                         <input type="text" value={data.cep} onChange={(e) => onChange('cep', e.target.value)} placeholder="00000-000"
-                                            className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                            className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                         <button type="button" onClick={buscarCep} disabled={buscandoCep}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#FF5C01] transition-colors">
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#e9463c] transition-colors">
                                             {buscandoCep ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="material-symbols-outlined text-lg">search</span>}
                                         </button>
                                     </div>
                                 </div>
                                 <div className="pb-2">
-                                    <a href="https://buscacepinter.correios.com.br/" target="_blank" rel="noreferrer" className="text-sm text-[#FF5C01] hover:underline font-medium">Não sei meu CEP</a>
+                                    <a href="https://buscacepinter.correios.com.br/" target="_blank" rel="noreferrer" className="text-sm text-[#e9463c] hover:underline font-medium">Não sei meu CEP</a>
                                 </div>
                             </div>
 
@@ -359,12 +407,12 @@ export default function ConfiguracoesPage() {
                                 <div className="col-span-3">
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Logradouro <span className="text-red-500">*</span></label>
                                     <input type="text" value={data.logradouro} onChange={(e) => onChange('logradouro', e.target.value)} placeholder="Rua, Avenida..."
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                                 <div className="col-span-1">
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Número <span className="text-red-500">*</span></label>
                                     <input type="text" value={data.numero} onChange={(e) => onChange('numero', e.target.value)} placeholder="123"
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                             </div>
 
@@ -372,26 +420,26 @@ export default function ConfiguracoesPage() {
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Bairro <span className="text-red-500">*</span></label>
                                     <input type="text" value={data.bairro} onChange={(e) => onChange('bairro', e.target.value)} placeholder="Centro"
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Complemento (Opcional)</label>
                                     <input type="text" value={data.complemento} onChange={(e) => onChange('complemento', e.target.value)} placeholder="Apto, Sala..."
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="col-span-2">
-                                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Cidade {loadingCidades && <span className="text-xs font-normal text-[#FF5C01]">(Carregando...)</span>} <span className="text-red-500">*</span></label>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Cidade {loadingCidades && <span className="text-xs font-normal text-[#e9463c]">(Carregando...)</span>} <span className="text-red-500">*</span></label>
                                     {apiErrorCidades ? (
                                         <input type="text" value={data.cidade}
                                             onChange={(e) => onChange('cidade', e.target.value)}
                                             placeholder="Digite o nome da cidade"
-                                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                     ) : (
                                         <select value={data.cidade} onChange={(e) => onChange('cidade', e.target.value)} disabled={loadingCidades || cidades.length === 0}
-                                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all">
+                                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all">
                                             <option value="" disabled>Selecione...</option>
                                             {cidades.map((cidade) => <option key={cidade} value={cidade}>{cidade}</option>)}
                                         </select>
@@ -400,7 +448,7 @@ export default function ConfiguracoesPage() {
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Estado <span className="text-red-500">*</span></label>
                                     <select value={data.estado} onChange={(e) => onChange('estado', e.target.value)}
-                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all">
+                                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all">
                                         {ESTADOS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
                                     </select>
                                 </div>
@@ -417,7 +465,7 @@ export default function ConfiguracoesPage() {
                                             onChange={(e) => onChange('telefoneComercial', maskTelefone(e.target.value))}
                                             placeholder="(00) 00000-0000"
                                             maxLength={15}
-                                            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                     </div>
                                 </div>
                                 <div>
@@ -425,7 +473,7 @@ export default function ConfiguracoesPage() {
                                     <div className="relative">
                                         <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold">@</span>
                                         <input type="text" value={data.instagram} onChange={(e) => onChange('instagram', e.target.value)} placeholder="seurestaurante"
-                                            className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                            className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                     </div>
                                 </div>
                             </div>
@@ -440,7 +488,7 @@ export default function ConfiguracoesPage() {
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-2">Nome do Gestor <span className="text-red-500">*</span></label>
                                     <input type="text" required value={data.nomeGestor} onChange={(e) => onChange('nomeGestor', e.target.value)} placeholder="Nome completo"
-                                        className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                        className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-2">E-mail de Acesso <span className="text-red-500">*</span></label>
@@ -455,7 +503,7 @@ export default function ConfiguracoesPage() {
                                     </div>
                                     <div className="relative mb-3 group">
                                         <input type={showSenha ? 'text' : 'password'} value={data.senhaGestor} onChange={(e) => onChange('senhaGestor', e.target.value)} placeholder="Deixe em branco para manter a atual"
-                                            className="w-full pl-4 pr-12 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none transition-all" />
+                                            className="w-full pl-4 pr-12 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
                                         <button type="button" onClick={() => setShowSenha(!showSenha)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                                             <span className="material-symbols-outlined">{showSenha ? 'visibility_off' : 'visibility'}</span>
                                         </button>
@@ -489,7 +537,7 @@ export default function ConfiguracoesPage() {
                                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                                     <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                                         <div className="flex items-center gap-4">
-                                            <div className="bg-[#FF5C01]/10 text-[#FF5C01] p-3 rounded-xl"><span className="material-symbols-outlined text-2xl">two_wheeler</span></div>
+                                            <div className="bg-[#e9463c]/10 text-[#e9463c] p-3 rounded-xl"><span className="material-symbols-outlined text-2xl">two_wheeler</span></div>
                                             <div>
                                                 <h3 className="font-bold text-lg text-gray-900">Aceita Delivery</h3>
                                                 <p className="text-sm text-gray-500">Entregas e logística do negócio</p>
@@ -503,7 +551,7 @@ export default function ConfiguracoesPage() {
                                                 <label className="text-xs font-bold uppercase text-gray-500">Raio de entrega</label>
                                                 <div className="relative mt-2">
                                                     <input type="number" min="1" max="100" value={data.raioEntrega} onChange={(e) => onChange('raioEntrega', e.target.value)}
-                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs">km</span>
                                                 </div>
                                             </div>
@@ -511,7 +559,7 @@ export default function ConfiguracoesPage() {
                                                 <label className="text-xs font-bold uppercase text-gray-500">Tempo médio</label>
                                                 <div className="relative mt-2">
                                                     <input type="number" min="10" max="180" value={data.tempoMedioEntrega} onChange={(e) => onChange('tempoMedioEntrega', e.target.value)}
-                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs">min</span>
                                                 </div>
                                             </div>
@@ -522,17 +570,17 @@ export default function ConfiguracoesPage() {
                                 {/* Pickup and Dine-in */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div onClick={() => handleToggleModality('aceitaRetirada', !data.aceitaRetirada)}
-                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#FF5C01]/40">
+                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#e9463c]/40">
                                         <div className="flex items-center gap-3">
-                                            <div className={`p-2 rounded-lg ${data.aceitaRetirada ? 'bg-[#FF5C01] text-white' : 'bg-[#FF5C01]/10 text-[#FF5C01]'}`}><span className="material-symbols-outlined text-xl">shopping_bag</span></div>
+                                            <div className={`p-2 rounded-lg ${data.aceitaRetirada ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}><span className="material-symbols-outlined text-xl">shopping_bag</span></div>
                                             <h3 className="font-bold text-gray-900">Retirada</h3>
                                         </div>
                                         <Toggle checked={data.aceitaRetirada} onChange={(v) => handleToggleModality('aceitaRetirada', v)} />
                                     </div>
                                     <div onClick={() => handleToggleModality('aceitaConsumoLocal', !data.aceitaConsumoLocal)}
-                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#FF5C01]/40">
+                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#e9463c]/40">
                                         <div className="flex items-center gap-3">
-                                            <div className={`p-2 rounded-lg ${data.aceitaConsumoLocal ? 'bg-[#FF5C01] text-white' : 'bg-[#FF5C01]/10 text-[#FF5C01]'}`}><span className="material-symbols-outlined text-xl">restaurant</span></div>
+                                            <div className={`p-2 rounded-lg ${data.aceitaConsumoLocal ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}><span className="material-symbols-outlined text-xl">restaurant</span></div>
                                             <h3 className="font-bold text-gray-900">Consumo Local</h3>
                                         </div>
                                         <Toggle checked={data.aceitaConsumoLocal} onChange={(v) => handleToggleModality('aceitaConsumoLocal', v)} />
@@ -561,36 +609,120 @@ export default function ConfiguracoesPage() {
                                                 onChange('pedidoMinimo', num > 0 ? num.toFixed(2) : '');
                                             }}
                                             placeholder="0,00 (vazio = sem mínimo)"
-                                            className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                            className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                         />
                                     </div>
                                 </div>
 
-                                {/* Schedule */}
-                                <div className="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100">
-                                    {[
-                                        { icon: 'calendar_today', bg: 'bg-blue-100 flex text-blue-600', label: 'Segunda a Sexta', field: 'horarioSegSex' as const },
-                                        { icon: 'weekend', bg: 'bg-purple-100 flex text-purple-600', label: 'Sábado e Domingo', field: 'horarioSabDom' as const }
-                                    ].map(({ icon, bg, label, field }) => (
-                                        <div key={field} className="flex items-center justify-between p-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className={`w-8 h-8 rounded-full ${bg} items-center justify-center`}><span className="material-symbols-outlined text-sm">{icon}</span></div>
-                                                <span className="font-bold text-gray-900 text-sm">{label}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <select value={data[field].split(' - ')[0] || '10:00'} onChange={(e) => onChange(field, `${e.target.value} - ${data[field].split(' - ')[1] || '23:00'}`)}
-                                                    className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-[#FF5C01]/20">
-                                                    {Array.from({ length: 24 }).map((_, i) => <option key={i} value={`${i.toString().padStart(2, '0')}:00`}>{`${i.toString().padStart(2, '0')}:00`}</option>)}
-                                                </select>
-                                                <span className="text-gray-400">às</span>
-                                                <select value={data[field].split(' - ')[1] || '23:00'} onChange={(e) => onChange(field, `${data[field].split(' - ')[0] || '10:00'} - ${e.target.value}`)}
-                                                    className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-[#FF5C01]/20">
-                                                    {Array.from({ length: 24 }).map((_, i) => <option key={i} value={`${i.toString().padStart(2, '0')}:00`}>{`${i.toString().padStart(2, '0')}:00`}</option>)}
-                                                </select>
-                                            </div>
+                                {/* Formas de pagamento aceitas */}
+                                <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
+                                            <span className="material-symbols-outlined text-sm">credit_card</span>
                                         </div>
-                                    ))}
+                                        <div>
+                                            <h3 className="font-bold text-gray-900 text-sm">Formas de pagamento aceitas</h3>
+                                            <p className="text-xs text-gray-500">Exibidas para o cliente no checkout da loja online</p>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        {FORMAS_PAGAMENTO_OPCOES.map((opcao) => {
+                                            const ativo = data.formasPagamento.includes(opcao.id);
+                                            return (
+                                                <button
+                                                    key={opcao.id}
+                                                    type="button"
+                                                    onClick={() => toggleFormaPagamento(opcao.id)}
+                                                    className={`flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-center transition-all ${
+                                                        ativo ? 'border-[#e9463c] bg-[#e9463c]/5' : 'border-gray-200 bg-white hover:border-gray-300'
+                                                    }`}
+                                                >
+                                                    <span className="text-xl">{opcao.icone}</span>
+                                                    <span className={`text-xs font-semibold ${ativo ? 'text-[#e9463c]' : 'text-gray-500'}`}>{opcao.label}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
+
+                                {/* Pausa manual */}
+                                <div className={`rounded-xl border shadow-sm p-4 flex items-center justify-between transition-colors ${data.pausaManual ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200'}`}>
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${data.pausaManual ? 'bg-red-100 text-red-600' : 'bg-gray-100 text-gray-500'}`}>
+                                            <span className="material-symbols-outlined text-sm">pause_circle</span>
+                                        </div>
+                                        <div>
+                                            <h3 className="font-bold text-gray-900 text-sm">Pausa manual</h3>
+                                            <p className="text-xs text-gray-500">Fecha a loja imediatamente, ignorando o horário configurado</p>
+                                        </div>
+                                    </div>
+                                    <Toggle checked={data.pausaManual} onChange={(v) => onChange('pausaManual', v)} />
+                                </div>
+
+                                {/* Horários por dia da semana */}
+                                <div className="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100">
+                                    {DIAS_SEMANA_LABEL.map((label, i) => {
+                                        const dia = String(i);
+                                        const horarioDia = data.horarios[dia] || { ativo: true, abre: '10:00', fecha: '23:00' };
+                                        return (
+                                            <div key={dia} className="flex items-center justify-between p-4 gap-3">
+                                                <div className="flex items-center gap-3 min-w-[160px]">
+                                                    <Toggle checked={horarioDia.ativo} onChange={(v) => atualizarHorarioDia(dia, { ativo: v })} />
+                                                    <span className={`font-bold text-sm ${horarioDia.ativo ? 'text-gray-900' : 'text-gray-400'}`}>{label}</span>
+                                                </div>
+                                                {horarioDia.ativo ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <select value={horarioDia.abre} onChange={(e) => atualizarHorarioDia(dia, { abre: e.target.value })}
+                                                            className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-[#e9463c]/20">
+                                                            {Array.from({ length: 24 }).map((_, h) => <option key={h} value={`${h.toString().padStart(2, '0')}:00`}>{`${h.toString().padStart(2, '0')}:00`}</option>)}
+                                                        </select>
+                                                        <span className="text-gray-400">às</span>
+                                                        <select value={horarioDia.fecha} onChange={(e) => atualizarHorarioDia(dia, { fecha: e.target.value })}
+                                                            className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-[#e9463c]/20">
+                                                            {Array.from({ length: 24 }).map((_, h) => <option key={h} value={`${h.toString().padStart(2, '0')}:00`}>{`${h.toString().padStart(2, '0')}:00`}</option>)}
+                                                        </select>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-gray-400 font-medium">Fechado</span>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB: LOJA ONLINE */}
+                    {activeTab === 'loja' && (
+                        <div className="space-y-6 animate-in fade-in duration-300">
+                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Identidade da Loja Online</h2>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">Cor da marca</label>
+                                <p className="text-xs text-gray-500 mb-3">Usada nos botões e destaques da sua loja pública.</p>
+                                <div className="flex items-center gap-3">
+                                    <input type="color" value={data.corPrimaria} onChange={(e) => onChange('corPrimaria', e.target.value)}
+                                        className="w-12 h-12 rounded-lg border border-gray-200 cursor-pointer" />
+                                    <input type="text" value={data.corPrimaria} onChange={(e) => onChange('corPrimaria', e.target.value)}
+                                        placeholder="#F26B21"
+                                        className="w-40 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
+                                </div>
+                            </div>
+
+                            <div className="h-px bg-gray-100" />
+
+                            <div className="bg-gray-50 border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="font-semibold text-gray-900 text-sm">Banners e promoções</h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">Crie e organize múltiplos banners com vigência própria para o carrossel da loja pública.</p>
+                                </div>
+                                <a
+                                    href="/admin/banners"
+                                    className="shrink-0 px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-semibold hover:bg-[#d42e24] transition-colors"
+                                >
+                                    Gerenciar banners
+                                </a>
                             </div>
                         </div>
                     )}
@@ -607,7 +739,7 @@ export default function ConfiguracoesPage() {
                         <button
                             onClick={handleSave}
                             disabled={isSaving}
-                            className="bg-[#FF5C01] hover:bg-[#e05101] text-white font-bold py-2.5 px-6 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-70 shrink-0"
+                            className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-bold py-2.5 px-6 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-70 shrink-0"
                         >
                             {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Settings className="w-5 h-5" />}
                             Salvar Alterações
@@ -620,7 +752,7 @@ export default function ConfiguracoesPage() {
             {pendingChange && (
                 <div className="fixed inset-0 z-50 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl p-8 max-w-[420px] w-full shadow-2xl relative overflow-hidden">
-                        <div className="w-14 h-14 bg-[#FF5C01]/10 text-[#FF5C01] rounded-2xl flex items-center justify-center mb-6 relative z-10">
+                        <div className="w-14 h-14 bg-[#e9463c]/10 text-[#e9463c] rounded-2xl flex items-center justify-center mb-6 relative z-10">
                             <span className="material-symbols-outlined text-2xl">published_with_changes</span>
                         </div>
                         <h3 className="text-xl font-bold text-gray-900 mb-2 relative z-10">Atenção ao alterar o perfil!</h3>
@@ -630,7 +762,7 @@ export default function ConfiguracoesPage() {
                         </p>
                         <div className="flex gap-3 relative z-10">
                             <button onClick={() => setPendingChange(null)} className="flex-1 px-4 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50">Cancelar</button>
-                            <button onClick={confirmChange} className="flex-1 px-4 py-3 rounded-xl bg-[#FF5C01] hover:bg-[#e05101] text-white font-semibold">Sim, Alterar</button>
+                            <button onClick={confirmChange} className="flex-1 px-4 py-3 rounded-xl bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold">Sim, Alterar</button>
                         </div>
                     </div>
                 </div>

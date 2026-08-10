@@ -128,7 +128,7 @@ export default function EntregadoresPage() {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                        <Truck className="w-7 h-7 text-[#FF5C01]" /> Entregadores
+                        <Truck className="w-7 h-7 text-[#e9463c]" /> Entregadores
                     </h1>
                     <p className="text-gray-500 text-sm mt-0.5">{online.length} online · {corridasAtivas.length} corridas ativas</p>
                 </div>
@@ -136,7 +136,7 @@ export default function EntregadoresPage() {
                     <button onClick={carregar} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium">
                         <RefreshCw className="w-4 h-4" /> Atualizar
                     </button>
-                    <button onClick={abrirAtribuir} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] text-sm shadow-sm">
+                    <button onClick={abrirAtribuir} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] text-sm shadow-sm">
                         <Plus className="w-4 h-4" /> Atribuir Corrida
                     </button>
                 </div>
@@ -248,7 +248,7 @@ export default function EntregadoresPage() {
                                 <select
                                     value={formAtribuir.entregadorId}
                                     onChange={e => setFormAtribuir(p => ({ ...p, entregadorId: e.target.value }))}
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none bg-white"
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none bg-white"
                                 >
                                     <option value="">Selecione...</option>
                                     {entregadores.filter(e => e.statusEntregador === 'online').map(e => (
@@ -264,7 +264,7 @@ export default function EntregadoresPage() {
                                 <select
                                     value={formAtribuir.comandaId}
                                     onChange={e => setFormAtribuir(p => ({ ...p, comandaId: e.target.value }))}
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none bg-white"
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none bg-white"
                                 >
                                     <option value="">Selecione...</option>
                                     {comandasDelivery.map(c => (
@@ -279,7 +279,7 @@ export default function EntregadoresPage() {
                                 <button
                                     onClick={atribuirCorrida}
                                     disabled={atribuindo}
-                                    className="flex-1 py-2.5 bg-[#FF5C01] text-white rounded-xl font-bold hover:bg-[#e05101] disabled:opacity-70 transition-colors"
+                                    className="flex-1 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 transition-colors"
                                 >
                                     {atribuindo ? 'Criando...' : 'Atribuir'}
                                 </button>

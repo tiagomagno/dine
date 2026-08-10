@@ -183,7 +183,7 @@ export class ComandaService {
 
         // Libera para produção qualquer pedido que ainda não tenha sido liberado
         for (const pedido of comanda.pedidos) {
-            if (pedido.status === 'criado' || pedido.status === 'aguardando_pagamento') {
+            if (pedido.status === 'recebido' || pedido.status === 'aguardando_pagamento') {
                 await pedidoService.atualizarStatus(pedido.id, 'pago', userId);
             }
         }

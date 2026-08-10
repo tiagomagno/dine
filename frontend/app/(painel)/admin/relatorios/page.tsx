@@ -67,7 +67,7 @@ export default function RelatoriosPage() {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                        <TrendingUp className="w-7 h-7 text-[#FF5C01]" /> Relatórios & Analytics
+                        <TrendingUp className="w-7 h-7 text-[#e9463c]" /> Relatórios & Analytics
                     </h1>
                     <p className="text-gray-500 text-sm mt-0.5">Indicadores de desempenho do estabelecimento</p>
                 </div>
@@ -129,7 +129,7 @@ export default function RelatoriosPage() {
                                     <div key={i} className="flex-1 flex flex-col items-center gap-1">
                                         <div className="w-full relative flex items-end" style={{ height: '96px' }}>
                                             <div
-                                                className="w-full bg-[#FF5C01] rounded-t-md transition-all duration-500"
+                                                className="w-full bg-[#e9463c] rounded-t-md transition-all duration-500"
                                                 style={{ height: `${Math.max((d.receita / maxEvolucao) * 96, d.receita > 0 ? 4 : 0)}px` }}
                                                 title={formatBRL(d.receita)}
                                             />
@@ -216,7 +216,7 @@ export default function RelatoriosPage() {
                                                     <span className="text-gray-500 ml-2 flex-shrink-0">{p.pedidos}x</span>
                                                 </div>
                                                 <div className="w-full bg-gray-100 rounded-full h-2">
-                                                    <div className="bg-[#FF5C01] h-2 rounded-full" style={{ width: `${(p.pedidos / maxQty) * 100}%` }} />
+                                                    <div className="bg-[#e9463c] h-2 rounded-full" style={{ width: `${(p.pedidos / maxQty) * 100}%` }} />
                                                 </div>
                                             </div>
                                         );
@@ -237,10 +237,10 @@ export default function RelatoriosPage() {
                                     <div key={i} className="mb-3">
                                         <div className="flex justify-between text-sm mb-1">
                                             <span className="text-gray-600">{av.label}</span>
-                                            <span className="font-bold text-[#FF5C01]">{av.val.toFixed(1)} / 5</span>
+                                            <span className="font-bold text-[#e9463c]">{av.val.toFixed(1)} / 5</span>
                                         </div>
                                         <div className="w-full bg-gray-100 rounded-full h-2.5">
-                                            <div className="bg-[#FF5C01] h-2.5 rounded-full" style={{ width: `${(av.val / 5) * 100}%` }} />
+                                            <div className="bg-[#e9463c] h-2.5 rounded-full" style={{ width: `${(av.val / 5) * 100}%` }} />
                                         </div>
                                     </div>
                                 ))}

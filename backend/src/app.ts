@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -32,6 +34,23 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Segurança: Proteção de headers
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" } // Permite carregar imagens de uploads
+}));
+
+// Segurança: Rate Limiting
+const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutos
+    max: 150, // Limite de requisições por IP
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas requisições detectadas, tente novamente em 15 minutos.' }
+});
+
+// Aplicar Rate Limiter em todas as rotas da API
+app.use('/api', apiLimiter);
 
 // Servir arquivos estáticos (uploads)
 app.use('/uploads', express.static('uploads'));

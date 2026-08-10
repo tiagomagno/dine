@@ -13,4 +13,7 @@ export interface AuthRequest extends Request {
         tipo: TipoUsuario;
         estabelecimentoId?: string;
     };
+    /** Preenchido pelo clienteAuthMiddleware (sessão do cliente final de delivery) */
+    clienteId?: string;
+    clienteEstabelecimentoId?: string;
 }

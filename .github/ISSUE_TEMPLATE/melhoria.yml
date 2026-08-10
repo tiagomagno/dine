@@ -1,0 +1,31 @@
+name: "✨ Melhoria"
+description: Propor uma melhoria em algo que já existe
+title: "refactor: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: contexto
+    attributes:
+      label: O que melhorar e por quê
+      description: Descreva o que existe hoje e o que deveria melhorar
+    validations:
+      required: true
+  - type: textarea
+    id: impacto
+    attributes:
+      label: Impacto esperado
+      description: Quem/o que é afetado por essa melhoria (performance, UX, manutenção, etc.)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afetada
+      options:
+        - Backend
+        - Frontend
+        - Backend + Frontend
+        - Banco de dados
+        - Infra / Deploy
+    validations:
+      required: true

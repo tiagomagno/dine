@@ -1,0 +1,150 @@
+{
+  "runId": "dine-cadastro-estabelecimento-msgqs3l7",
+  "feature": "cadastro-estabelecimento",
+  "agent": "claude",
+  "modo": "paralelo",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-08-05 23:52",
+  "branchTrabalho": "spec/cadastro-estabelecimento",
+  "baseDir": ".spec/features/cadastro-estabelecimento",
+  "specDir": ".spec",
+  "repoName": "dine",
+  "logsDir": "../onp-worktrees/dine-cadastro-estabelecimento-logs",
+  "ondas": [
+    [
+      "faixa-1",
+      "faixa-2"
+    ]
+  ],
+  "faixas": [
+    {
+      "id": "faixa-1",
+      "branch": "spec/cadastro-estabelecimento-faixa-1",
+      "worktree": "../onp-worktrees/dine-cadastro-estabelecimento-faixa-1",
+      "tarefas": [
+        {
+          "id": "T-015",
+          "titulo": "Backend: novos campos em `configuracoes` (redes sociais, tipo de negócio, horário de feriado)",
+          "modelo": "claude-sonnet-5",
+          "esforco": "medium",
+          "arquivos": [
+            "backend/src/services/auth.service.ts",
+            "backend/src/utils/horario.ts"
+          ],
+          "refs": [
+            "AC-017",
+            "AC-022",
+            "AC-023"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "faixa-2",
+      "branch": "spec/cadastro-estabelecimento-faixa-2",
+      "worktree": "../onp-worktrees/dine-cadastro-estabelecimento-faixa-2",
+      "tarefas": [
+        {
+          "id": "T-016",
+          "titulo": "Frontend: extrair `StepNavigation` (sidebar de etapas) e layout de duas colunas",
+          "modelo": "claude-sonnet-5",
+          "esforco": "high",
+          "arquivos": [
+            "frontend/components/onboarding/StepNavigation.tsx",
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-007",
+            "AC-015"
+          ]
+        },
+        {
+          "id": "T-017",
+          "titulo": "Frontend: Dados do Negócio — Nome Fantasia/Razão Social lado a lado, Telefone/WhatsApp obrigatório, Redes Sociais",
+          "modelo": "claude-sonnet-5",
+          "esforco": "medium",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-008",
+            "AC-016",
+            "AC-017"
+          ]
+        },
+        {
+          "id": "T-018",
+          "titulo": "Frontend: CEP obrigatório, busca automática e campos derivados compactos",
+          "modelo": "claude-sonnet-5",
+          "esforco": "medium",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-009",
+            "AC-018",
+            "AC-019",
+            "AC-020"
+          ]
+        },
+        {
+          "id": "T-019",
+          "titulo": "Frontend: remover etapa \"Responsável\", wizard vira 4 etapas",
+          "modelo": "claude-sonnet-5",
+          "esforco": "low",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-010",
+            "AC-021"
+          ]
+        },
+        {
+          "id": "T-020",
+          "titulo": "Frontend: seletor de tipo de negócio em cards (presets) na etapa Operação",
+          "modelo": "claude-sonnet-5",
+          "esforco": "medium",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-011",
+            "AC-022"
+          ]
+        },
+        {
+          "id": "T-021",
+          "titulo": "Frontend: categoria \"Feriados\" no horário de funcionamento",
+          "modelo": "claude-sonnet-5",
+          "esforco": "low",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-011",
+            "AC-023"
+          ]
+        },
+        {
+          "id": "T-022",
+          "titulo": "Frontend: correção visual dos selects de horário",
+          "modelo": "claude-sonnet-5",
+          "esforco": "low",
+          "arquivos": [
+            "frontend/app/boas-vindas/page.tsx"
+          ],
+          "refs": [
+            "US-011",
+            "AC-024"
+          ]
+        }
+      ]
+    }
+  ],
+  "sequenciais": [],
+  "concluidas": [],
+  "avisos": []
+}

@@ -33,12 +33,12 @@ interface Pedido {
     itens: PedidoItem[];
     createdAt: string;
     prontoAt?: string;
-    emExpedicaoAt?: string;
+    saiuParaEntregaAt?: string;
 }
 
 interface KanbanData {
     prontos: Pedido[];
-    emExpedicao: Pedido[];
+    saiuParaEntrega: Pedido[];
 }
 
 function formatTempo(segundos: number): string {
@@ -56,7 +56,7 @@ function getSlaColor(segundos: number) {
 
 export default function ExpedicaoPage() {
     const router = useRouter();
-    const [pedidos, setPedidos] = useState<KanbanData>({ prontos: [], emExpedicao: [] });
+    const [pedidos, setPedidos] = useState<KanbanData>({ prontos: [], saiuParaEntrega: [] });
     const [loading, setLoading] = useState(true);
     const [now, setNow] = useState(() => new Date());
 
@@ -95,7 +95,7 @@ export default function ExpedicaoPage() {
                 body: JSON.stringify({ status: novoStatus }),
             });
             if (res.ok) {
-                const label = novoStatus === 'em_expedicao' ? 'Em expedição' : 'Enviado!';
+                const label = novoStatus === 'saiu_para_entrega' ? 'Em expedição' : 'Enviado!';
                 toast.success(label);
                 carregarPedidos();
             } else {
@@ -109,7 +109,7 @@ export default function ExpedicaoPage() {
         Math.floor((now.getTime() - new Date(dataInicio).getTime()) / 1000);
 
     const PedidoCard = ({ pedido, proximoStatus }: { pedido: Pedido; proximoStatus?: string }) => {
-        const ref = pedido.emExpedicaoAt || pedido.prontoAt || pedido.createdAt;
+        const ref = pedido.saiuParaEntregaAt || pedido.prontoAt || pedido.createdAt;
         const seg = getSegundos(ref);
         const sla = getSlaColor(seg);
         const pct = Math.min((seg / SLA_URGENTE) * 100, 100);
@@ -174,12 +174,12 @@ export default function ExpedicaoPage() {
                     <button
                         onClick={() => atualizarStatus(pedido.id, proximoStatus)}
                         className={`w-full py-2.5 px-4 rounded-xl font-bold text-sm text-white transition-all active:scale-95 ${
-                            proximoStatus === 'em_expedicao'
+                            proximoStatus === 'saiu_para_entrega'
                                 ? 'bg-teal-500 hover:bg-teal-600'
                                 : 'bg-green-500 hover:bg-green-600'
                         }`}
                     >
-                        {proximoStatus === 'em_expedicao'
+                        {proximoStatus === 'saiu_para_entrega'
                             ? '📋 Conferir e Embalar'
                             : '🚀 Pronto para Sair'}
                     </button>
@@ -194,7 +194,7 @@ export default function ExpedicaoPage() {
         </div>
     );
 
-    const total = pedidos.prontos.length + pedidos.emExpedicao.length;
+    const total = pedidos.prontos.length + pedidos.saiuParaEntrega.length;
 
     return (
         <div className="space-y-6">
@@ -241,7 +241,7 @@ export default function ExpedicaoPage() {
                     <div className="p-4 flex-1 overflow-y-auto min-h-[200px]">
                         {pedidos.prontos.length === 0
                             ? <p className="text-center text-gray-400 py-8 text-sm">Nenhum pedido aguardando conferência</p>
-                            : pedidos.prontos.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="em_expedicao" />)
+                            : pedidos.prontos.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="saiu_para_entrega" />)
                         }
                     </div>
                 </div>
@@ -253,12 +253,12 @@ export default function ExpedicaoPage() {
                             <span className="w-2 h-2 rounded-full bg-teal-500" />
                             Em Expedição
                         </h2>
-                        <span className="bg-teal-100 text-teal-700 px-2.5 py-0.5 rounded-full text-sm font-medium">{pedidos.emExpedicao.length}</span>
+                        <span className="bg-teal-100 text-teal-700 px-2.5 py-0.5 rounded-full text-sm font-medium">{pedidos.saiuParaEntrega.length}</span>
                     </div>
                     <div className="p-4 flex-1 overflow-y-auto min-h-[200px]">
-                        {pedidos.emExpedicao.length === 0
+                        {pedidos.saiuParaEntrega.length === 0
                             ? <p className="text-center text-gray-400 py-8 text-sm">Nenhum pedido em expedição</p>
-                            : pedidos.emExpedicao.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="entregue" />)
+                            : pedidos.saiuParaEntrega.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="entregue" />)
                         }
                     </div>
                 </div>

@@ -185,8 +185,8 @@ export default function ComandaDetailsPage() {
                                                     Cobrança eletrônica em andamento
                                                 </span>
                                             ) : (
-                                                <p className={`text-xs font-bold ${pedido.status === 'criado' ? 'text-blue-600' :
-                                                        pedido.status === 'cancelado' ? 'text-red-600' :
+                                                <p className={`text-xs font-bold ${pedido.status === 'recebido' ? 'text-blue-600' :
+                                                        (pedido.status === 'cancelado' || pedido.status === 'recusado') ? 'text-red-600' :
                                                             'text-green-600'
                                                     }`}>
                                                     {pedido.status.toUpperCase().replace('_', ' ')}
@@ -195,7 +195,7 @@ export default function ComandaDetailsPage() {
                                         </div>
                                     </div>
 
-                                    {(pedido.status === 'criado' || pedido.status === 'aguardando_pagamento') && (
+                                    {(pedido.status === 'recebido' || pedido.status === 'aguardando_pagamento' || pedido.status === 'pago') && (
                                         <div className="flex gap-2">
                                             <button
                                                 onClick={() => handleRejeitar(pedido.id)}

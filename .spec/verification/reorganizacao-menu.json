@@ -1,0 +1,52 @@
+{
+  "feature": "reorganizacao-menu",
+  "timestamp": "2026-08-06T00:27:45.486Z",
+  "gitRev": "c9f594d",
+  "command": "node scripts/run-all-tests.mjs",
+  "reporter": "jest-json",
+  "exitCode": 0,
+  "testsParsed": 67,
+  "results": {
+    "AC-026": {
+      "status": "pass",
+      "testName": "PainelSidebar — reorganização em 5 seções mostra as 5 seções: Vendas, Produção, Relacionamento, Gestão (+ Dashboard solto no topo) @spec:AC-026 mostra as 5 seções: Vendas, Produção, Relacionamento, Gestão (+ Dashboard solto no topo) @spec:AC-026",
+      "method": "jest-json"
+    },
+    "AC-027": {
+      "status": "pass",
+      "testName": "PainelSidebar — reorganização em 5 seções não existe mais item de menu \"Produtos\" — só \"Cardápio Online\" (mesma rota /admin/produtos) @spec:AC-027 não existe mais item de menu \"Produtos\" — só \"Cardápio Online\" (mesma rota /admin/produtos) @spec:AC-027",
+      "method": "jest-json"
+    },
+    "AC-028": {
+      "status": "pass",
+      "testName": "Produtos — categoria oferece Sobremesas como destino o select de destino da nova categoria tem Cozinha, Bar e Sobremesas @spec:AC-028 o select de destino da nova categoria tem Cozinha, Bar e Sobremesas @spec:AC-028",
+      "method": "jest-json"
+    },
+    "AC-029": {
+      "status": "pass",
+      "testName": "Painel de Sobremesas busca pedidos filtrando por destino=SOBREMESAS (não COZINHA nem BAR) @spec:AC-029 busca pedidos filtrando por destino=SOBREMESAS (não COZINHA nem BAR) @spec:AC-029",
+      "method": "jest-json"
+    },
+    "AC-030": {
+      "status": "pass",
+      "testName": "Estabelecimentos — abas de Área de Entrega e Canais de Venda mostra a aba Área de Entrega e troca o conteúdo ao clicar @spec:AC-030 mostra a aba Área de Entrega e troca o conteúdo ao clicar @spec:AC-030",
+      "method": "jest-json"
+    },
+    "AC-031": {
+      "status": "pass",
+      "testName": "Estabelecimentos — abas de Área de Entrega e Canais de Venda mostra a aba Canais de Venda e troca o conteúdo ao clicar @spec:AC-031 mostra a aba Canais de Venda e troca o conteúdo ao clicar @spec:AC-031",
+      "method": "jest-json"
+    },
+    "AC-032": {
+      "status": "pass",
+      "testName": "Campanhas — abas de Automações e Banners mostra a aba Automações por padrão @spec:AC-032 mostra a aba Automações por padrão @spec:AC-032",
+      "method": "jest-json"
+    },
+    "AC-033": {
+      "status": "pass",
+      "testName": "Campanhas — abas de Automações e Banners troca pra aba Banners ao clicar @spec:AC-033 troca pra aba Banners ao clicar @spec:AC-033",
+      "method": "jest-json"
+    }
+  },
+  "principles": {}
+}

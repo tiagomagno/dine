@@ -1,0 +1,42 @@
+name: "🐛 Correção (bug)"
+description: Reportar um comportamento incorreto que precisa ser corrigido
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: descricao
+    attributes:
+      label: Descrição do problema
+      description: O que está acontecendo de errado?
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+      description: Como reproduzir o problema, passo a passo
+      placeholder: |
+        1. Acesse ...
+        2. Clique em ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Comportamento esperado
+      description: O que deveria acontecer em vez disso?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afetada
+      options:
+        - Backend
+        - Frontend
+        - Backend + Frontend
+        - Banco de dados
+        - Infra / Deploy
+    validations:
+      required: true

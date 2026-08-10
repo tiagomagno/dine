@@ -80,8 +80,14 @@ export const aprovarPedido = asyncHandler(async (req: AuthRequest, res: Response
         throw new BadRequestError('Pedido não encontrado');
     }
 
-    // Atualizar para pago (que libera para cozinha/bar)
-    const pedidoAtualizado = await pedidoService.atualizarStatus(id, 'pago', req.userId);
+    // Se o pedido está aguardando confirmação de cobrança eletrônica, "aprovar"
+    // aqui significa confirmar o pagamento manualmente (garçom conferiu que
+    // caiu) — a transição válida nesse caso é para 'pago', não 'confirmado'.
+    // Nos demais casos, é o aceite do pedido em si, liberando para a cozinha/bar
+    // iniciar o preparo (o pagamento acontece à parte, no fechamento da comanda
+    // para o modelo de conta aberta).
+    const proximoStatus = pedido.status === 'aguardando_pagamento' ? 'pago' : 'confirmado';
+    const pedidoAtualizado = await pedidoService.atualizarStatus(id, proximoStatus, req.userId);
 
     // Atualizar campos de aprovação
     await prisma.pedido.update({
@@ -108,9 +114,13 @@ export const rejeitarPedido = asyncHandler(async (req: AuthRequest, res: Respons
         throw new BadRequestError('Pedido não encontrado');
     }
 
-    await pedidoService.cancelar(id, req.userId);
+    // Enquanto aguarda confirmação de cobrança eletrônica, "rejeitar" significa
+    // cancelar a cobrança/pedido (não é uma recusa de aceite pela cozinha) — a
+    // transição válida nesse caso é para 'cancelado', não 'recusado'.
+    const statusRejeicao = pedido.status === 'aguardando_pagamento' ? 'cancelado' : 'recusado';
+    await pedidoService.atualizarStatus(id, statusRejeicao, req.userId);
 
-    logger.info('Pedido rejeitado pelo garçom', { pedidoId: id, userId: req.userId });
+    logger.info('Pedido rejeitado pelo garçom', { pedidoId: id, userId: req.userId, status: statusRejeicao });
     res.json({ message: 'Pedido rejeitado' });
 });
 

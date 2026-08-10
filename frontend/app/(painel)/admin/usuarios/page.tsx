@@ -7,16 +7,20 @@ import { Users, Plus, Edit, Trash2, RefreshCw, ArrowLeft, Key, Eye, EyeOff } fro
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
+type TipoUsuario = 'admin' | 'garcom' | 'cozinha' | 'bar' | 'entregador';
+
 interface Usuario {
     id: string;
     nome: string;
     email?: string;
     telefone?: string;
     codigoAcesso?: string;
-    tipo: 'admin' | 'garcom' | 'cozinha' | 'bar';
+    tipo: TipoUsuario;
     ativo: boolean;
     ultimoAcesso?: string;
 }
+
+const FORM_VAZIO = { nome: '', email: '', telefone: '', senha: '', tipo: 'garcom' as TipoUsuario };
 
 export default function UsuariosPage() {
     const router = useRouter();
@@ -24,30 +28,25 @@ export default function UsuariosPage() {
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [formData, setFormData] = useState({
-        nome: '',
-        email: '',
-        telefone: '',
-        senha: '',
-        tipo: 'garcom' as 'admin' | 'garcom' | 'cozinha' | 'bar',
+    const [salvando, setSalvando] = useState(false);
+    const [editandoId, setEditandoId] = useState<string | null>(null);
+    const [formData, setFormData] = useState(FORM_VAZIO);
+
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
+    const headers = () => ({
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        'Content-Type': 'application/json',
     });
 
-    useEffect(() => {
-        carregarUsuarios();
-    }, []);
+    useEffect(() => { carregarUsuarios(); }, []);
 
     const carregarUsuarios = async () => {
         try {
             const token = localStorage.getItem('token');
-            if (!token) {
-                router.push('/auth/login');
-                return;
-            }
-
-            // Simulação - você pode substituir por chamada real à API
-            const mockUsuarios: Usuario[] = [];
-
-            setUsuarios(mockUsuarios);
+            if (!token) { router.push('/auth/login'); return; }
+            const res = await fetch(`${apiUrl}/api/usuarios`, { headers: headers() });
+            if (res.status === 401) { router.push('/auth/login'); return; }
+            if (res.ok) setUsuarios(await res.json());
         } catch (error) {
             console.error('Erro ao carregar usuários:', error);
             toast.error('Erro ao carregar usuários');
@@ -56,67 +55,95 @@ export default function UsuariosPage() {
         }
     };
 
-    const gerarCodigoAcesso = () => {
-        const prefixos = {
-            admin: 'ADMIN',
-            garcom: 'GARCOM',
-            cozinha: 'COZINHA',
-            bar: 'BAR',
-        };
-        const numero = Math.floor(Math.random() * 100).toString().padStart(2, '0');
-        return `${prefixos[formData.tipo]}${numero}`;
+    const abrirNovo = () => {
+        setEditandoId(null);
+        setFormData(FORM_VAZIO);
+        setShowModal(true);
     };
 
-    const criarUsuario = async (e: React.FormEvent) => {
+    const abrirEdicao = (usuario: Usuario) => {
+        setEditandoId(usuario.id);
+        setFormData({ nome: usuario.nome, email: usuario.email || '', telefone: usuario.telefone || '', senha: '', tipo: usuario.tipo });
+        setShowModal(true);
+    };
+
+    const salvar = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!formData.nome.trim()) { toast.error('Nome é obrigatório'); return; }
+        setSalvando(true);
+        try {
+            const payload = {
+                nome: formData.nome.trim(),
+                email: formData.email || undefined,
+                telefone: formData.telefone || undefined,
+                senha: formData.senha || undefined,
+                tipo: formData.tipo,
+            };
+            const url = editandoId ? `${apiUrl}/api/usuarios/${editandoId}` : `${apiUrl}/api/usuarios`;
+            const res = await fetch(url, {
+                method: editandoId ? 'PUT' : 'POST',
+                headers: headers(),
+                body: JSON.stringify(payload),
+            });
+            if (!res.ok) { const err = await res.json(); throw new Error(err.error?.message || err.error || 'Erro'); }
+            const salvo = await res.json();
+            if (editandoId) {
+                setUsuarios(prev => prev.map(u => u.id === editandoId ? salvo : u));
+                toast.success('Usuário atualizado!');
+            } else {
+                setUsuarios(prev => [salvo, ...prev]);
+                toast.success(`Usuário criado! Código de acesso: ${salvo.codigoAcesso}`);
+            }
+            setShowModal(false);
+            setFormData(FORM_VAZIO);
+            setEditandoId(null);
+        } catch (e: any) {
+            toast.error(e.message || 'Erro ao salvar usuário');
+        } finally {
+            setSalvando(false);
+        }
+    };
 
-        const codigo = gerarCodigoAcesso();
-
-        toast.success(`Usuário criado! Código de acesso: ${codigo}`);
-        setShowModal(false);
-        setFormData({
-            nome: '',
-            email: '',
-            telefone: '',
-            senha: '',
-            tipo: 'garcom',
+    const toggleAtivo = async (usuario: Usuario) => {
+        const res = await fetch(`${apiUrl}/api/usuarios/${usuario.id}`, {
+            method: 'PUT', headers: headers(), body: JSON.stringify({ ativo: !usuario.ativo }),
         });
-
-        // Adicionar à lista (simulação)
-        const novoUsuario: Usuario = {
-            id: Date.now().toString(),
-            nome: formData.nome,
-            email: formData.email || undefined,
-            telefone: formData.telefone || undefined,
-            codigoAcesso: codigo,
-            tipo: formData.tipo,
-            ativo: true,
-        };
-        setUsuarios([...usuarios, novoUsuario]);
+        if (res.ok) {
+            const atualizado = await res.json();
+            setUsuarios(prev => prev.map(u => u.id === usuario.id ? atualizado : u));
+            toast.success('Status atualizado!');
+        } else {
+            toast.error('Erro ao atualizar status');
+        }
     };
 
-    const toggleAtivo = (usuarioId: string) => {
-        setUsuarios(usuarios.map(u =>
-            u.id === usuarioId ? { ...u, ativo: !u.ativo } : u
-        ));
-        toast.success('Status atualizado!');
-    };
-
-    const deletarUsuario = (usuarioId: string) => {
-        if (!confirm('Deseja realmente deletar este usuário?')) return;
-
-        setUsuarios(usuarios.filter(u => u.id !== usuarioId));
-        toast.success('Usuário deletado!');
+    const deletarUsuario = async (usuarioId: string) => {
+        if (!confirm('Deseja realmente excluir este usuário?')) return;
+        try {
+            const res = await fetch(`${apiUrl}/api/usuarios/${usuarioId}`, { method: 'DELETE', headers: headers() });
+            if (res.status === 204) {
+                setUsuarios(prev => prev.filter(u => u.id !== usuarioId));
+                toast.success('Usuário excluído!');
+            } else {
+                const err = await res.json();
+                // Usuário com histórico é desativado em vez de excluído — refletir isso na lista
+                await carregarUsuarios();
+                toast.error(err.error?.message || err.error || 'Não foi possível excluir');
+            }
+        } catch {
+            toast.error('Erro ao excluir usuário');
+        }
     };
 
     const getTipoBadge = (tipo: string) => {
-        const badges = {
+        const badges: Record<string, string> = {
             admin: 'bg-purple-100 text-purple-700',
             garcom: 'bg-green-100 text-green-700',
             cozinha: 'bg-orange-100 text-orange-700',
             bar: 'bg-pink-100 text-pink-700',
+            entregador: 'bg-blue-100 text-blue-700',
         };
-        return badges[tipo as keyof typeof badges] || 'bg-gray-100 text-gray-700';
+        return badges[tipo] || 'bg-gray-100 text-gray-700';
     };
 
     if (loading) {
@@ -160,7 +187,7 @@ export default function UsuariosPage() {
                                 Atualizar
                             </button>
                             <button
-                                onClick={() => setShowModal(true)}
+                                onClick={abrirNovo}
                                 className="bg-green-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center gap-2"
                             >
                                 <Plus className="w-5 h-5" />
@@ -198,6 +225,12 @@ export default function UsuariosPage() {
 
                 {/* Lista de Usuários */}
                 <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                    {usuarios.length === 0 ? (
+                        <div className="p-12 text-center">
+                            <Users className="w-14 h-14 text-gray-200 mx-auto mb-3" />
+                            <p className="text-gray-400">Nenhum usuário cadastrado ainda</p>
+                        </div>
+                    ) : (
                     <table className="w-full">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
@@ -250,7 +283,7 @@ export default function UsuariosPage() {
                                     </td>
                                     <td className="px-6 py-4">
                                         <button
-                                            onClick={() => toggleAtivo(usuario.id)}
+                                            onClick={() => toggleAtivo(usuario)}
                                             className={`px-3 py-1 rounded-full text-sm font-medium ${usuario.ativo
                                                 ? 'bg-green-100 text-green-700'
                                                 : 'bg-red-100 text-red-700'
@@ -262,6 +295,7 @@ export default function UsuariosPage() {
                                     <td className="px-6 py-4">
                                         <div className="flex items-center justify-end gap-2">
                                             <button
+                                                onClick={() => abrirEdicao(usuario)}
                                                 className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                                 title="Editar"
                                             >
@@ -270,7 +304,7 @@ export default function UsuariosPage() {
                                             <button
                                                 onClick={() => deletarUsuario(usuario.id)}
                                                 className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                                title="Deletar"
+                                                title="Excluir"
                                             >
                                                 <Trash2 className="w-4 h-4" />
                                             </button>
@@ -280,17 +314,18 @@ export default function UsuariosPage() {
                             ))}
                         </tbody>
                     </table>
+                    )}
                 </div>
 
-                {/* Modal de Novo Usuário */}
+                {/* Modal de Novo/Editar Usuário */}
                 {showModal && (
                     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
                         <div className="bg-white rounded-2xl max-w-md w-full p-6">
                             <h2 className="text-2xl font-bold text-gray-900 mb-6">
-                                Novo Usuário
+                                {editandoId ? 'Editar Usuário' : 'Novo Usuário'}
                             </h2>
 
-                            <form onSubmit={criarUsuario} className="space-y-4">
+                            <form onSubmit={salvar} className="space-y-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
                                         Nome Completo *
@@ -312,12 +347,13 @@ export default function UsuariosPage() {
                                     <select
                                         required
                                         value={formData.tipo}
-                                        onChange={(e) => setFormData({ ...formData, tipo: e.target.value as any })}
+                                        onChange={(e) => setFormData({ ...formData, tipo: e.target.value as TipoUsuario })}
                                         className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
                                     >
                                         <option value="garcom">Garçom</option>
                                         <option value="cozinha">Cozinha</option>
                                         <option value="bar">Bar</option>
+                                        <option value="entregador">Entregador</option>
                                         <option value="admin">Administrador</option>
                                     </select>
                                 </div>
@@ -358,7 +394,7 @@ export default function UsuariosPage() {
                                             value={formData.senha}
                                             onChange={(e) => setFormData({ ...formData, senha: e.target.value })}
                                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent pr-12"
-                                            placeholder="Senha para login com email"
+                                            placeholder={editandoId ? 'Deixe em branco para manter a atual' : 'Senha para login com email'}
                                         />
                                         <button
                                             type="button"
@@ -369,7 +405,7 @@ export default function UsuariosPage() {
                                         </button>
                                     </div>
                                     <p className="text-xs text-gray-500 mt-1">
-                                        Um código de acesso será gerado automaticamente
+                                        {editandoId ? 'Preencha só se quiser trocar a senha' : 'Um código de acesso será gerado automaticamente'}
                                     </p>
                                 </div>
 
@@ -378,13 +414,8 @@ export default function UsuariosPage() {
                                         type="button"
                                         onClick={() => {
                                             setShowModal(false);
-                                            setFormData({
-                                                nome: '',
-                                                email: '',
-                                                telefone: '',
-                                                senha: '',
-                                                tipo: 'garcom',
-                                            });
+                                            setEditandoId(null);
+                                            setFormData(FORM_VAZIO);
                                         }}
                                         className="flex-1 bg-gray-100 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-200 transition-colors"
                                     >
@@ -392,9 +423,10 @@ export default function UsuariosPage() {
                                     </button>
                                     <button
                                         type="submit"
-                                        className="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors"
+                                        disabled={salvando}
+                                        className="flex-1 bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors disabled:opacity-60"
                                     >
-                                        Criar Usuário
+                                        {salvando ? 'Salvando...' : editandoId ? 'Salvar Alterações' : 'Criar Usuário'}
                                     </button>
                                 </div>
                             </form>

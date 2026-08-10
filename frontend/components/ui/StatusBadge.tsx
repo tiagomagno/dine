@@ -9,16 +9,19 @@
 
 // ─── Pedido ───────────────────────────────────────────────────────────────────
 
-type StatusPedido = 'criado' | 'aguardando_pagamento' | 'pago' | 'em_preparo' | 'pronto' | 'entregue' | 'cancelado';
+type StatusPedido = 'recebido' | 'aguardando_pagamento' | 'pago' | 'confirmado' | 'em_preparo' | 'pronto' | 'saiu_para_entrega' | 'entregue' | 'cancelado' | 'recusado';
 
 const PEDIDO_MAP: Record<StatusPedido, { label: string; classes: string }> = {
-    criado: { label: 'Recebido', classes: 'bg-orange-100 text-orange-700' },
+    recebido: { label: 'Recebido', classes: 'bg-orange-100 text-orange-700' },
     aguardando_pagamento: { label: 'Ag. Pagamento', classes: 'bg-yellow-100 text-yellow-700' },
     pago: { label: 'Pago', classes: 'bg-green-100 text-green-700' },
+    confirmado: { label: 'Confirmado', classes: 'bg-blue-100 text-blue-700' },
     em_preparo: { label: 'Em Preparo', classes: 'bg-orange-100 text-[#FF6B00]' },
     pronto: { label: 'Pronto', classes: 'bg-green-100 text-green-700' },
+    saiu_para_entrega: { label: 'Saiu p/ Entrega', classes: 'bg-teal-100 text-teal-700' },
     entregue: { label: 'Entregue', classes: 'bg-blue-100 text-blue-700' },
     cancelado: { label: 'Cancelado', classes: 'bg-red-100 text-red-600' },
+    recusado: { label: 'Recusado', classes: 'bg-red-100 text-red-600' },
 };
 
 // ─── Estabelecimento / genérico ───────────────────────────────────────────────

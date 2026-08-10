@@ -1,0 +1,62 @@
+{
+  "feature": "cadastro-estabelecimento",
+  "timestamp": "2026-08-06T00:26:44.908Z",
+  "gitRev": "c9f594d",
+  "command": "node scripts/run-all-tests.mjs",
+  "reporter": "jest-json",
+  "exitCode": 0,
+  "testsParsed": 67,
+  "results": {
+    "AC-015": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) remove o banner e mostra layout de duas colunas com sidebar de etapas @spec:AC-015 remove o banner e mostra layout de duas colunas com sidebar de etapas @spec:AC-015",
+      "method": "jest-json"
+    },
+    "AC-016": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) Nome Fantasia e Razão Social aparecem lado a lado, no mesmo grid @spec:AC-016 Nome Fantasia e Razão Social aparecem lado a lado, no mesmo grid @spec:AC-016",
+      "method": "jest-json"
+    },
+    "AC-017": {
+      "status": "pass",
+      "testName": "atualizarEstabelecimento — novos campos de configuracoes salva redesSociais em configuracoes @spec:AC-017 salva redesSociais em configuracoes @spec:AC-017",
+      "method": "jest-json"
+    },
+    "AC-018": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) busca o endereço automaticamente ao completar os 8 dígitos do CEP, sem precisar clicar @spec:AC-018 busca o endereço automaticamente ao completar os 8 dígitos do CEP, sem precisar clicar @spec:AC-018",
+      "method": "jest-json"
+    },
+    "AC-019": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) depois de uma busca de CEP bem-sucedida, os campos derivados viram exibição compacta @spec:AC-019 depois de uma busca de CEP bem-sucedida, os campos derivados viram exibição compacta @spec:AC-019",
+      "method": "jest-json"
+    },
+    "AC-020": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) bloqueia o avanço da etapa Endereço quando o CEP está vazio @spec:AC-020 bloqueia o avanço da etapa Endereço quando o CEP está vazio @spec:AC-020",
+      "method": "jest-json"
+    },
+    "AC-021": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) wizard tem 4 etapas — a etapa \"Responsável\" não existe mais @spec:AC-021 wizard tem 4 etapas — a etapa \"Responsável\" não existe mais @spec:AC-021",
+      "method": "jest-json"
+    },
+    "AC-022": {
+      "status": "pass",
+      "testName": "atualizarEstabelecimento — novos campos de configuracoes salva tipoNegocio e operaHospedado de forma independente de aceitaConsumoLocal @spec:AC-022 salva tipoNegocio e operaHospedado de forma independente de aceitaConsumoLocal @spec:AC-022",
+      "method": "jest-json"
+    },
+    "AC-023": {
+      "status": "pass",
+      "testName": "atualizarEstabelecimento — novos campos de configuracoes converte horarioFeriado numa chave \"feriado\" sem apagar os dias da semana já salvos @spec:AC-023 converte horarioFeriado numa chave \"feriado\" sem apagar os dias da semana já salvos @spec:AC-023",
+      "method": "jest-json"
+    },
+    "AC-024": {
+      "status": "pass",
+      "testName": "BoasVindasPage — redesenho do wizard (cadastro-estabelecimento) selects de horário têm indicador visual de dropdown, sem sobrepor o ícone da categoria @spec:AC-024 selects de horário têm indicador visual de dropdown, sem sobrepor o ícone da categoria @spec:AC-024",
+      "method": "jest-json"
+    }
+  },
+  "principles": {}
+}

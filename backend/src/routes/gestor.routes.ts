@@ -29,6 +29,7 @@ router.use(authMiddleware, requireGestor);
  */
 router.get('/dashboard', dashboardController.getDashboardStats);
 router.get('/analytics', dashboardController.getAnalytics);
+router.get('/pedidos', dashboardController.listarPedidosRecentes);
 
 /**
  * @route GET /api/gestor/avaliacoes

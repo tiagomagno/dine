@@ -2,15 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2, Tag, Calendar, Users, Percent, DollarSign, X, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Tag, Calendar, Users, Percent, DollarSign, X, Loader2, Truck, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+
+type TipoCupom = 'percentual' | 'fixo' | 'frete_gratis';
 
 interface Cupom {
     id: string;
     codigo: string;
     descricao?: string;
-    tipo: 'percentual' | 'fixo';
+    tipo: TipoCupom;
     valor: number;
     valorMinimo?: number;
     usoMaximo?: number;
@@ -22,7 +24,7 @@ interface Cupom {
 }
 
 const FORM_VAZIO = {
-    codigo: '', descricao: '', tipo: 'percentual' as 'percentual' | 'fixo',
+    codigo: '', descricao: '', tipo: 'percentual' as TipoCupom,
     valor: '', valorMinimo: '', usoMaximo: '', dataInicio: '', dataFim: '',
 };
 
@@ -55,14 +57,17 @@ export default function CuponsPage() {
 
     const salvar = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!form.codigo.trim() || !form.valor) { toast.error('Código e valor são obrigatórios'); return; }
+        if (!form.codigo.trim() || (form.tipo !== 'frete_gratis' && !form.valor)) {
+            toast.error('Código e valor são obrigatórios');
+            return;
+        }
         setSalvando(true);
         try {
             const payload = {
                 codigo: form.codigo.trim().toUpperCase(),
                 descricao: form.descricao || undefined,
                 tipo: form.tipo,
-                valor: parseFloat(form.valor),
+                valor: form.tipo === 'frete_gratis' ? 0 : parseFloat(form.valor),
                 valorMinimo: form.valorMinimo ? parseFloat(form.valorMinimo) : undefined,
                 usoMaximo: form.usoMaximo ? parseInt(form.usoMaximo) : undefined,
                 dataInicio: form.dataInicio || undefined,
@@ -97,6 +102,28 @@ export default function CuponsPage() {
         if (res.ok) { setCupons(prev => prev.filter(c => c.id !== id)); toast.success('Cupom removido'); }
     };
 
+    const duplicar = async (cupom: Cupom) => {
+        try {
+            const payload = {
+                codigo: `${cupom.codigo}-COPIA`,
+                descricao: cupom.descricao,
+                tipo: cupom.tipo,
+                valor: cupom.valor,
+                valorMinimo: cupom.valorMinimo,
+                usoMaximo: cupom.usoMaximo,
+                dataInicio: cupom.dataInicio,
+                dataFim: cupom.dataFim,
+            };
+            const res = await fetch(`${apiUrl}/api/cupons`, {
+                method: 'POST', headers: headers(), body: JSON.stringify(payload),
+            });
+            if (!res.ok) { const err = await res.json(); throw new Error(err.error || 'Erro'); }
+            const novo = await res.json();
+            setCupons(prev => [novo, ...prev]);
+            toast.success('Cupom duplicado!');
+        } catch (e: any) { toast.error(e.message || 'Erro ao duplicar cupom'); }
+    };
+
     const formatData = (d?: string) => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
 
     if (loading) return (
@@ -114,7 +141,7 @@ export default function CuponsPage() {
                 </div>
                 <button
                     onClick={() => setShowModal(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-[#FF5C01] text-white rounded-xl font-semibold hover:bg-[#e05101] transition-colors shadow-sm"
+                    className="flex items-center gap-2 px-4 py-2 bg-[#e9463c] text-white rounded-xl font-semibold hover:bg-[#d42e24] transition-colors shadow-sm"
                 >
                     <Plus className="w-5 h-5" />
                     Novo Cupom
@@ -149,17 +176,20 @@ export default function CuponsPage() {
                                         <button onClick={() => toggleAtivo(cupom)} className={`p-1.5 rounded-lg text-xs font-medium transition-colors ${cupom.ativo ? 'bg-green-50 text-green-600 hover:bg-green-100' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}>
                                             {cupom.ativo ? 'Ativo' : 'Inativo'}
                                         </button>
-                                        <button onClick={() => deletar(cupom.id)} className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors">
+                                        <button onClick={() => duplicar(cupom)} className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Duplicar cupom">
+                                            <Copy className="w-4 h-4" />
+                                        </button>
+                                        <button onClick={() => deletar(cupom.id)} className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors" title="Excluir cupom">
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                     </div>
                                 </div>
 
                                 <div className="flex items-center gap-3">
-                                    <div className="flex items-center gap-1.5 bg-[#FF5C01]/10 text-[#FF5C01] px-3 py-1.5 rounded-lg">
-                                        {cupom.tipo === 'percentual' ? <Percent className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
+                                    <div className="flex items-center gap-1.5 bg-[#e9463c]/10 text-[#e9463c] px-3 py-1.5 rounded-lg">
+                                        {cupom.tipo === 'percentual' ? <Percent className="w-4 h-4" /> : cupom.tipo === 'frete_gratis' ? <Truck className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
                                         <span className="font-bold">
-                                            {cupom.tipo === 'percentual' ? `${cupom.valor}%` : `R$ ${Number(cupom.valor).toFixed(2)}`}
+                                            {cupom.tipo === 'percentual' ? `${cupom.valor}%` : cupom.tipo === 'frete_gratis' ? 'Frete grátis' : `R$ ${Number(cupom.valor).toFixed(2)}`}
                                         </span>
                                     </div>
                                     {cupom.valorMinimo && (
@@ -203,7 +233,7 @@ export default function CuponsPage() {
                                         value={form.codigo}
                                         onChange={e => setForm(p => ({ ...p, codigo: e.target.value.toUpperCase() }))}
                                         placeholder="PROMO10"
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                                 <div className="col-span-2">
@@ -212,34 +242,46 @@ export default function CuponsPage() {
                                         value={form.descricao}
                                         onChange={e => setForm(p => ({ ...p, descricao: e.target.value }))}
                                         placeholder="Ex: 10% para novos clientes"
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Tipo <span className="text-red-500">*</span></label>
                                     <select
                                         value={form.tipo}
-                                        onChange={e => setForm(p => ({ ...p, tipo: e.target.value as 'percentual' | 'fixo' }))}
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none bg-white"
+                                        onChange={e => setForm(p => ({ ...p, tipo: e.target.value as TipoCupom }))}
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none bg-white"
                                     >
                                         <option value="percentual">Percentual (%)</option>
                                         <option value="fixo">Valor fixo (R$)</option>
+                                        <option value="frete_gratis">Frete grátis</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">Valor <span className="text-red-500">*</span></label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
-                                            {form.tipo === 'percentual' ? '%' : 'R$'}
-                                        </span>
-                                        <input
-                                            type="number" min="0" step="0.01"
-                                            value={form.valor}
-                                            onChange={e => setForm(p => ({ ...p, valor: e.target.value }))}
-                                            placeholder="10"
-                                            className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
-                                        />
-                                    </div>
+                                    {form.tipo === 'frete_gratis' ? (
+                                        <>
+                                            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Valor</label>
+                                            <div className="w-full px-4 py-2.5 border border-dashed border-gray-200 rounded-xl text-sm text-gray-400 flex items-center gap-2">
+                                                <Truck className="w-4 h-4" /> Zera a taxa de entrega
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Valor <span className="text-red-500">*</span></label>
+                                            <div className="relative">
+                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                                                    {form.tipo === 'percentual' ? '%' : 'R$'}
+                                                </span>
+                                                <input
+                                                    type="number" min="0" step="0.01"
+                                                    value={form.valor}
+                                                    onChange={e => setForm(p => ({ ...p, valor: e.target.value }))}
+                                                    placeholder="10"
+                                                    className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Pedido mínimo (R$)</label>
@@ -248,7 +290,7 @@ export default function CuponsPage() {
                                         value={form.valorMinimo}
                                         onChange={e => setForm(p => ({ ...p, valorMinimo: e.target.value }))}
                                         placeholder="0,00"
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                                 <div>
@@ -258,7 +300,7 @@ export default function CuponsPage() {
                                         value={form.usoMaximo}
                                         onChange={e => setForm(p => ({ ...p, usoMaximo: e.target.value }))}
                                         placeholder="Ilimitado"
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                                 <div>
@@ -267,7 +309,7 @@ export default function CuponsPage() {
                                         type="date"
                                         value={form.dataInicio}
                                         onChange={e => setForm(p => ({ ...p, dataInicio: e.target.value }))}
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                                 <div>
@@ -276,7 +318,7 @@ export default function CuponsPage() {
                                         type="date"
                                         value={form.dataFim}
                                         onChange={e => setForm(p => ({ ...p, dataFim: e.target.value }))}
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                     />
                                 </div>
                             </div>
@@ -285,7 +327,7 @@ export default function CuponsPage() {
                                 <button type="button" onClick={() => setShowModal(false)} className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50">
                                     Cancelar
                                 </button>
-                                <button type="submit" disabled={salvando} className="flex-1 px-4 py-2.5 bg-[#FF5C01] text-white rounded-xl font-bold hover:bg-[#e05101] disabled:opacity-70 flex items-center justify-center gap-2">
+                                <button type="submit" disabled={salvando} className="flex-1 px-4 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 flex items-center justify-center gap-2">
                                     {salvando ? <><Loader2 className="w-4 h-4 animate-spin" /> Salvando...</> : 'Criar Cupom'}
                                 </button>
                             </div>

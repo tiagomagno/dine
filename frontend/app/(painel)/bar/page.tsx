@@ -92,7 +92,7 @@ export default function BarPage() {
             const token = localStorage.getItem('token');
             if (!token) { router.push('/auth/login'); return; }
 
-            const response = await fetch(`${config.apiUrl}/bar/pedidos?destino=BAR`, {
+            const response = await fetch(`${config.apiUrl}/cozinha/pedidos?destino=BAR`, {
                 headers: { 'Authorization': `Bearer ${token}` },
             });
 
@@ -116,16 +116,24 @@ export default function BarPage() {
         return () => clearInterval(interval);
     }, [carregarPedidos]);
 
+    const MENSAGEM_STATUS: Record<string, string> = {
+        confirmado: 'Pedido aceito!',
+        em_preparo: 'Preparo iniciado!',
+        pronto: 'Pedido pronto!',
+        entregue: 'Pedido entregue!',
+        recusado: 'Pedido recusado',
+    };
+
     const atualizarStatus = async (pedidoId: string, novoStatus: string) => {
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch(`${config.apiUrl}/bar/pedidos/${pedidoId}`, {
+            const response = await fetch(`${config.apiUrl}/cozinha/pedidos/${pedidoId}/status`, {
                 method: 'PUT',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status: novoStatus }),
             });
             if (response.ok) {
-                toast.success(`Pedido ${novoStatus === 'em_preparo' ? 'iniciado' : 'pronto'}!`);
+                toast.success(MENSAGEM_STATUS[novoStatus] || 'Pedido atualizado!');
                 carregarPedidos();
             } else {
                 const data = await response.json();
@@ -146,7 +154,16 @@ export default function BarPage() {
         return Math.floor(total / emPreparo.length);
     })();
 
-    const PedidoCard = ({ pedido, proximoStatus }: { pedido: Pedido; proximoStatus?: string }) => {
+    const ACAO_POR_STATUS: Record<string, { proximoStatus: string; label: string; cor: string }> = {
+        recebido:   { proximoStatus: 'confirmado', label: '✅ Aceitar Pedido',      cor: 'bg-blue-500 hover:bg-blue-600' },
+        pago:       { proximoStatus: 'confirmado', label: '✅ Aceitar Pedido',      cor: 'bg-blue-500 hover:bg-blue-600' },
+        confirmado: { proximoStatus: 'em_preparo', label: '🔥 Iniciar Preparo',     cor: 'bg-yellow-500 hover:bg-yellow-600' },
+        em_preparo: { proximoStatus: 'pronto',      label: '✅ Marcar como Pronto', cor: 'bg-green-500 hover:bg-green-600' },
+    };
+    const PODE_RECUSAR = ['recebido', 'pago', 'confirmado'];
+
+    const PedidoCard = ({ pedido }: { pedido: Pedido }) => {
+        const acao = ACAO_POR_STATUS[pedido.status];
         const referencia = pedido.emPreparoAt || pedido.createdAt;
         const segundos = getSegundosDecorridos(referencia);
         const sla = getSlaInfo(segundos);
@@ -202,19 +219,32 @@ export default function BarPage() {
                     ))}
                 </div>
 
-                {proximoStatus && (
-                    <button
-                        onClick={() => atualizarStatus(pedido.id, proximoStatus)}
-                        className={`w-full py-3 px-6 rounded-xl font-bold text-base text-white transition-all active:scale-95 shadow-md hover:shadow-lg ${
-                            proximoStatus === 'em_preparo' ? 'bg-purple-500 hover:bg-purple-600' :
-                            proximoStatus === 'pronto'     ? 'bg-green-500 hover:bg-green-600' :
-                                                            'bg-blue-500 hover:bg-blue-600'
-                        }`}
-                    >
-                        {proximoStatus === 'em_preparo' ? '🍹 Iniciar Preparo' :
-                         proximoStatus === 'pronto'     ? '✅ Marcar como Pronto' : '📦 Entregar'}
-                    </button>
-                )}
+                <div className="flex gap-2">
+                    {acao && (
+                        <button
+                            onClick={() => atualizarStatus(pedido.id, acao.proximoStatus)}
+                            className={`flex-1 py-3 px-6 rounded-xl font-bold text-base text-white transition-all active:scale-95 shadow-md hover:shadow-lg ${acao.proximoStatus === 'em_preparo' ? 'bg-purple-500 hover:bg-purple-600' : acao.cor}`}
+                        >
+                            {acao.proximoStatus === 'em_preparo' ? '🍹 Iniciar Preparo' : acao.label}
+                        </button>
+                    )}
+                    {pedido.status === 'pronto' && (
+                        <button
+                            onClick={() => atualizarStatus(pedido.id, 'entregue')}
+                            className="flex-1 py-3 px-6 rounded-xl font-bold text-base text-white transition-all active:scale-95 shadow-md hover:shadow-lg bg-blue-500 hover:bg-blue-600"
+                        >
+                            📦 Entregar
+                        </button>
+                    )}
+                    {PODE_RECUSAR.includes(pedido.status) && (
+                        <button
+                            onClick={() => { if (confirm('Recusar este pedido?')) atualizarStatus(pedido.id, 'recusado'); }}
+                            className="py-3 px-4 rounded-xl font-bold text-sm text-red-600 border-2 border-red-200 hover:bg-red-50 transition-all active:scale-95"
+                        >
+                            Recusar
+                        </button>
+                    )}
+                </div>
             </div>
         );
     };
@@ -287,7 +317,7 @@ export default function BarPage() {
                     <div className="p-4 flex-1 overflow-y-auto space-y-4 min-h-[200px]">
                         {pedidos.novos.length === 0
                             ? <p className="text-center text-gray-400 py-8 text-sm">Nenhum pedido aguardando</p>
-                            : pedidos.novos.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="em_preparo" />)
+                            : pedidos.novos.map(p => <PedidoCard key={p.id} pedido={p} />)
                         }
                     </div>
                 </div>
@@ -302,7 +332,7 @@ export default function BarPage() {
                     <div className="p-4 flex-1 overflow-y-auto space-y-4 min-h-[200px]">
                         {pedidos.emPreparo.length === 0
                             ? <p className="text-center text-gray-400 py-8 text-sm">Nenhum pedido em preparo</p>
-                            : pedidos.emPreparo.map(p => <PedidoCard key={p.id} pedido={p} proximoStatus="pronto" />)
+                            : pedidos.emPreparo.map(p => <PedidoCard key={p.id} pedido={p} />)
                         }
                     </div>
                 </div>

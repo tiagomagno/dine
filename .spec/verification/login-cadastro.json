@@ -1,0 +1,87 @@
+{
+  "feature": "login-cadastro",
+  "timestamp": "2026-08-06T00:27:24.157Z",
+  "gitRev": "c9f594d",
+  "command": "node scripts/run-all-tests.mjs",
+  "reporter": "jest-json",
+  "exitCode": 0,
+  "testsParsed": 67,
+  "results": {
+    "AC-001": {
+      "status": "pass",
+      "testName": "middleware — gate de onboarding redireciona /admin/* para /boas-vindas quando cadastroCompleto é false @spec:AC-001 @spec:AC-005 redireciona /admin/* para /boas-vindas quando cadastroCompleto é false @spec:AC-001 @spec:AC-005",
+      "method": "jest-json"
+    },
+    "AC-002": {
+      "status": "pass",
+      "testName": "middleware — gate de onboarding deixa passar pra /admin/* quando cadastroCompleto é true @spec:AC-002 deixa passar pra /admin/* quando cadastroCompleto é true @spec:AC-002",
+      "method": "jest-json"
+    },
+    "AC-003": {
+      "status": "pass",
+      "testName": "calcularCadastroCompleto retorna true quando os 8 campos obrigatórios estão preenchidos @spec:AC-003 retorna true quando os 8 campos obrigatórios estão preenchidos @spec:AC-003",
+      "method": "jest-json"
+    },
+    "AC-005": {
+      "status": "pass",
+      "testName": "middleware — gate de onboarding redireciona /admin/* para /boas-vindas quando cadastroCompleto é false @spec:AC-001 @spec:AC-005 redireciona /admin/* para /boas-vindas quando cadastroCompleto é false @spec:AC-001 @spec:AC-005",
+      "method": "jest-json"
+    },
+    "AC-014": {
+      "status": "pass",
+      "testName": "atualizarEstabelecimento — reemissão de token (AC-014) devolve um token novo com cadastroCompleto:true depois de salvar o estabelecimento completo @spec:AC-014 devolve um token novo com cadastroCompleto:true depois de salvar o estabelecimento completo @spec:AC-014",
+      "method": "jest-json"
+    },
+    "AC-004": {
+      "status": "pass",
+      "testName": "PainelLayout — banner de cadastro incompleto o link do banner aponta para /boas-vindas, não pra rota inexistente @spec:AC-004 o link do banner aponta para /boas-vindas, não pra rota inexistente @spec:AC-004",
+      "method": "jest-json"
+    },
+    "AC-025": {
+      "status": "pass",
+      "testName": "PainelLayout — banner de cadastro incompleto não mostra o banner quando os 8 campos obrigatórios estão preenchidos @spec:AC-025 não mostra o banner quando os 8 campos obrigatórios estão preenchidos @spec:AC-025",
+      "method": "jest-json"
+    },
+    "AC-006": {
+      "status": "pass",
+      "testName": "enviarEmailResetSenha envia o e-mail com o link de reset quando o provedor responde com sucesso @spec:AC-006 envia o e-mail com o link de reset quando o provedor responde com sucesso @spec:AC-006",
+      "method": "jest-json"
+    },
+    "AC-007": {
+      "status": "pass",
+      "testName": "forgotPassword — não revela se o e-mail existe (AC-007) retorna a mensagem genérica e não envia e-mail quando o usuário não existe @spec:AC-007 retorna a mensagem genérica e não envia e-mail quando o usuário não existe @spec:AC-007",
+      "method": "jest-json"
+    },
+    "AC-008": {
+      "status": "pass",
+      "testName": "enviarEmailResetSenha não lança e retorna enviado:false quando o provedor falha @spec:AC-008 não lança e retorna enviado:false quando o provedor falha @spec:AC-008",
+      "method": "jest-json"
+    },
+    "AC-009": {
+      "status": "pass",
+      "testName": "calcularExpiracaoToken retorna 30d quando manterConectado é true @spec:AC-009 retorna 30d quando manterConectado é true @spec:AC-009",
+      "method": "jest-json"
+    },
+    "AC-010": {
+      "status": "pass",
+      "testName": "calcularExpiracaoToken retorna o padrão de JWT_EXPIRES_IN quando manterConectado é false @spec:AC-010 retorna o padrão de JWT_EXPIRES_IN quando manterConectado é false @spec:AC-010",
+      "method": "jest-json"
+    },
+    "AC-011": {
+      "status": "pass",
+      "testName": "TermosModal não renderiza nada quando isOpen é false @spec:AC-011 @spec:AC-012 não renderiza nada quando isOpen é false @spec:AC-011 @spec:AC-012",
+      "method": "jest-json"
+    },
+    "AC-012": {
+      "status": "pass",
+      "testName": "TermosModal não renderiza nada quando isOpen é false @spec:AC-011 @spec:AC-012 não renderiza nada quando isOpen é false @spec:AC-011 @spec:AC-012",
+      "method": "jest-json"
+    },
+    "AC-013": {
+      "status": "pass",
+      "testName": "TermosModal chama onClose ao clicar no botão de fechar @spec:AC-013 chama onClose ao clicar no botão de fechar @spec:AC-013",
+      "method": "jest-json"
+    }
+  },
+  "principles": {}
+}

@@ -2,13 +2,10 @@
 
 import { api } from '@/services/api';
 
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { MetricCard } from '@/components/ui/MetricCard';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-    TrendingUp,
-    TrendingDown,
     Receipt,
     ShoppingBag,
     UtensilsCrossed,
@@ -17,9 +14,23 @@ import {
     ArrowRight,
     RefreshCw,
     Star,
-    MessageSquare,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+type Periodo = 'hoje' | 'mes' | 'ano';
+
+const PERIODOS: { value: Periodo; label: string }[] = [
+    { value: 'hoje', label: 'Hoje' },
+    { value: 'mes', label: 'Este mês' },
+    { value: 'ano', label: 'Este ano' },
+];
+
+function saudacao(): string {
+    const hora = new Date().getHours();
+    if (hora < 12) return 'Bom dia';
+    if (hora < 18) return 'Boa tarde';
+    return 'Boa noite';
+}
 
 interface DashboardStats {
     receitaTotal: number;
@@ -37,22 +48,78 @@ interface DashboardStats {
     };
 }
 
+interface PedidoRecente {
+    id: string;
+    numeroPedido: number;
+    status: string;
+    total: number;
+    createdAt: string;
+    itens: Array<{ id: string; quantidade: number }>;
+    comanda: {
+        codigo: string;
+        nomeCliente: string;
+        tipoComanda: string;
+        mesaRelacao?: { numero: string } | null;
+    };
+}
+
+const STATUS_LABEL: Record<string, { label: string; classes: string }> = {
+    recebido: { label: 'Novo', classes: 'bg-amber-100 text-amber-700' },
+    aguardando_pagamento: { label: 'Ag. pagamento', classes: 'bg-amber-100 text-amber-700' },
+    pago: { label: 'Novo', classes: 'bg-amber-100 text-amber-700' },
+    confirmado: { label: 'Confirmado', classes: 'bg-blue-100 text-blue-700' },
+    em_preparo: { label: 'Em preparo', classes: 'bg-blue-100 text-blue-700' },
+    pronto: { label: 'Pronto', classes: 'bg-green-100 text-green-700' },
+    saiu_para_entrega: { label: 'Em entrega', classes: 'bg-teal-100 text-teal-700' },
+    entregue: { label: 'Entregue', classes: 'bg-gray-100 text-gray-600' },
+    cancelado: { label: 'Cancelado', classes: 'bg-red-100 text-red-600' },
+    recusado: { label: 'Recusado', classes: 'bg-red-100 text-red-600' },
+};
+
+function tempoRelativo(iso: string): string {
+    const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 1) return 'agora mesmo';
+    if (mins < 60) return `há ${mins} min`;
+    const horas = Math.floor(mins / 60);
+    if (horas < 24) return `há ${horas}h`;
+    return new Date(iso).toLocaleDateString('pt-BR');
+}
+
 export default function AdminDashboardPage() {
-    const router = useRouter();
     const [stats, setStats] = useState<DashboardStats | null>(null);
+    const [evolucao, setEvolucao] = useState<Array<{ data: string; receita: number }>>([]);
+    const [pedidosRecentes, setPedidosRecentes] = useState<PedidoRecente[]>([]);
     const [loading, setLoading] = useState(true);
-    const [chartPeriod, setChartPeriod] = useState<'diario' | 'semanal' | 'mensal'>('diario');
+    const [nomeGestor, setNomeGestor] = useState('');
+    const [periodo, setPeriodo] = useState<Periodo>('hoje');
 
     useEffect(() => {
-        carregarDashboard();
-        const interval = setInterval(carregarDashboard, 60000);
+        carregarDashboard(periodo);
+        const interval = setInterval(() => carregarDashboard(periodo), 60000);
         return () => clearInterval(interval);
-    }, []);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [periodo]);
 
-    const carregarDashboard = async () => {
+    const carregarDashboard = async (periodoAtual: Periodo) => {
         try {
-            const data = await api.get<DashboardStats>('/gestor/dashboard');
-            setStats(data);
+            const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
+            const token = localStorage.getItem('token');
+
+            const [statsData, analyticsData, pedidosData, meRes] = await Promise.all([
+                api.get<DashboardStats>(`/gestor/dashboard?periodo=${periodoAtual}`),
+                api.get<{ evolucaoDiaria: Array<{ data: string; receita: number }> }>('/gestor/analytics'),
+                api.get<PedidoRecente[]>('/gestor/pedidos?limit=6'),
+                fetch(`${apiUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }),
+            ]);
+
+            setStats(statsData);
+            setEvolucao(analyticsData.evolucaoDiaria || []);
+            setPedidosRecentes(pedidosData);
+
+            if (meRes.ok) {
+                const me = await meRes.json();
+                if (me?.nome) setNomeGestor(me.nome.split(' ')[0]);
+            }
         } catch (error) {
             console.error('Erro ao carregar dashboard:', error);
             toast.error('Erro ao carregar dashboard');
@@ -61,29 +128,21 @@ export default function AdminDashboardPage() {
         }
     };
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center min-h-[60vh]">
-                <div className="text-center">
-                    <LoadingSpinner size="lg" />
-                    <p className="text-gray-600">Carregando dashboard...</p>
-                </div>
-            </div>
-        );
-    }
+    const maxReceita = Math.max(...evolucao.map(e => e.receita), 1);
+    const totalSemana = evolucao.reduce((s, e) => s + e.receita, 0);
 
     return (
         <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+                    <h1 className="text-2xl font-bold text-gray-900">{saudacao()}{nomeGestor ? `, ${nomeGestor}` : ''}.</h1>
                     <p className="text-gray-500 text-sm mt-0.5">
                         {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
                     </p>
                 </div>
                 <button
-                    onClick={carregarDashboard}
+                    onClick={() => carregarDashboard(periodo)}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium"
                 >
                     <RefreshCw className="w-4 h-4" />
@@ -91,182 +150,165 @@ export default function AdminDashboardPage() {
                 </button>
             </div>
 
-            {/* KPIs - estilo Stitch */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Receita Total</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">
-                                R$ {stats?.receitaTotal.toLocaleString('pt-BR')}
-                            </p>
-                            {(stats?.receitaTotal ?? 0) > 0 && (
-                                <div className="flex items-center gap-1 mt-2 text-green-600 text-sm">
-                                    <TrendingUp className="w-4 h-4" />
-                                    <span>{"—"}%</span>
-                                    <span className="text-gray-400">Comparado a ontem</span>
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-2 rounded-lg bg-orange-100">
-                            <BarChart3 className="w-6 h-6 text-orange-600" />
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Comandas Ativas</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">{stats?.comandasAtivas}</p>
-                            {(stats?.comandasAtivas ?? 0) > 0 && (
-                                <div className="flex items-center gap-1 mt-2 text-green-600 text-sm">
-                                    <TrendingUp className="w-4 h-4" />
-                                    <span>{"—"}%</span>
-                                    <span className="text-gray-400">Em tempo real</span>
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-2 rounded-lg bg-blue-100">
-                            <Receipt className="w-6 h-6 text-blue-600" />
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Total de Pedidos</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">{stats?.totalPedidos}</p>
-                            {(stats?.totalPedidos ?? 0) > 0 && (
-                                <div className="flex items-center gap-1 mt-2 text-green-600 text-sm">
-                                    <TrendingUp className="w-4 h-4" />
-                                    <span>{"—"}%</span>
-                                    <span className="text-gray-400">Comparado a ontem</span>
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-2 rounded-lg bg-green-100">
-                            <ShoppingBag className="w-6 h-6 text-green-600" />
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Ticket Médio</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">
-                                R$ {stats?.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </p>
-                            {(stats?.ticketMedio ?? 0) > 0 && (
-                                <div className="flex items-center gap-1 mt-2 text-red-600 text-sm">
-                                    <TrendingDown className="w-4 h-4" />
-                                    <span>{"—"}%</span>
-                                    <span className="text-gray-400">Comparado a ontem</span>
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-2 rounded-lg bg-amber-100">
-                            <Receipt className="w-6 h-6 text-amber-600" />
-                        </div>
-                    </div>
-                </div>
+            {/* Filtro de período do faturamento */}
+            <div className="flex items-center gap-2">
+                {PERIODOS.map((p) => (
+                    <button
+                        key={p.value}
+                        onClick={() => setPeriodo(p.value)}
+                        className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors ${periodo === p.value
+                            ? 'bg-[#e9463c] text-white'
+                            : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
+                            }`}
+                    >
+                        {p.label}
+                    </button>
+                ))}
             </div>
 
-            {/* Avaliações Overview */}
-            {stats?.avaliacoes && (
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                            <Star className="w-5 h-5 text-yellow-500 fill-yellow-500" />
-                            Satisfação do Cliente
-                        </h3>
-                        <div className="text-sm text-gray-500">
-                            Baseado em <span className="font-bold text-gray-900">{stats.avaliacoes.total}</span> avaliações
+            {/* KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MetricCard
+                    title="Receita Total"
+                    value={loading ? 0 : `R$ ${stats?.receitaTotal.toLocaleString('pt-BR')}`}
+                    icon="bar_chart"
+                    subtitle={PERIODOS.find((p) => p.value === periodo)?.label}
+                    color="orange"
+                    loading={loading}
+                />
+                <MetricCard
+                    title="Comandas Ativas"
+                    value={loading ? 0 : (stats?.comandasAtivas ?? 0)}
+                    icon="receipt_long"
+                    subtitle="Em tempo real"
+                    color="blue"
+                    loading={loading}
+                />
+                <MetricCard
+                    title="Total de Pedidos"
+                    value={loading ? 0 : (stats?.totalPedidos ?? 0)}
+                    icon="shopping_bag"
+                    subtitle={PERIODOS.find((p) => p.value === periodo)?.label}
+                    color="green"
+                    loading={loading}
+                />
+                <MetricCard
+                    title="Ticket Médio"
+                    value={loading ? 0 : `R$ ${(stats?.ticketMedio ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                    icon="receipt"
+                    subtitle={PERIODOS.find((p) => p.value === periodo)?.label}
+                    color="purple"
+                    loading={loading}
+                />
+            </div>
+
+            {/* Avaliações */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {stats?.avaliacoes && stats.avaliacoes.total > 0 ? (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+                        <div className="flex items-center justify-between mb-3">
+                            <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-sm">
+                                <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                                Satisfação do Cliente
+                            </h3>
+                            <span className="text-xs text-gray-500">{stats.avaliacoes.total} avaliações</span>
                         </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="p-4 rounded-lg bg-gray-50 border border-gray-100">
-                            <p className="text-sm font-medium text-gray-500 mb-1">Qualidade do Atendimento</p>
-                            <div className="flex items-end gap-2">
-                                <span className="text-2xl font-bold text-gray-900">{stats.avaliacoes.mediaAtendimento.toFixed(1)}</span>
-                                <span className="text-sm text-gray-500 mb-1">/ 5.0</span>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
+                                <p className="text-xs font-medium text-gray-500 mb-1">Atendimento</p>
+                                <span className="text-xl font-bold text-gray-900">{stats.avaliacoes.mediaAtendimento.toFixed(1)}</span>
+                                <span className="text-xs text-gray-500"> / 5.0</span>
+                            </div>
+                            <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
+                                <p className="text-xs font-medium text-gray-500 mb-1">Comida</p>
+                                <span className="text-xl font-bold text-gray-900">{stats.avaliacoes.mediaComida.toFixed(1)}</span>
+                                <span className="text-xs text-gray-500"> / 5.0</span>
                             </div>
                         </div>
-                        <div className="p-4 rounded-lg bg-gray-50 border border-gray-100">
-                            <p className="text-sm font-medium text-gray-500 mb-1">Qualidade da Comida</p>
-                            <div className="flex items-end gap-2">
-                                <span className="text-2xl font-bold text-gray-900">{stats.avaliacoes.mediaComida.toFixed(1)}</span>
-                                <span className="text-sm text-gray-500 mb-1">/ 5.0</span>
-                            </div>
-                        </div>
                     </div>
-                </div>
-            )}
+                ) : (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center justify-center text-center">
+                        <p className="text-sm text-gray-400">Ainda sem avaliações de clientes</p>
+                    </div>
+                )}
+            </div>
 
             {/* Gráficos - linha única */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <h3 className="font-semibold text-gray-900 mb-4">Vendas Diárias</h3>
-                    <div className="flex gap-2 mb-4">
-                        {(['diario', 'semanal', 'mensal'] as const).map((p) => (
-                            <button
-                                key={p}
-                                onClick={() => setChartPeriod(p)}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${chartPeriod === p
-                                        ? 'bg-orange-500 text-white'
-                                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                    }`}
-                            >
-                                {p === 'diario' ? 'Diário' : p === 'semanal' ? 'Semanal' : 'Mensal'}
-                            </button>
-                        ))}
+                    <div className="flex items-center justify-between mb-1">
+                        <h3 className="font-semibold text-gray-900">Faturamento — últimos 7 dias</h3>
                     </div>
-                    <div className="h-48 bg-gray-50 rounded-lg flex items-center justify-center text-gray-400 text-sm">
-                        Gráfico de área (11h–19h)
-                    </div>
+                    <p className="text-xs text-gray-400 mb-4">Total: R$ {totalSemana.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+                    {loading ? (
+                        <div className="h-48 bg-gray-50 rounded-lg animate-pulse" />
+                    ) : totalSemana === 0 ? (
+                        <div className="h-48 bg-gray-50 rounded-lg flex items-center justify-center text-gray-400 text-sm">
+                            Sem vendas nos últimos 7 dias
+                        </div>
+                    ) : (
+                        <div className="h-48 flex items-end justify-between gap-2">
+                            {evolucao.map((dia, i) => {
+                                const altura = Math.max((dia.receita / maxReceita) * 100, 3);
+                                const ehHoje = i === evolucao.length - 1;
+                                return (
+                                    <div key={dia.data} className="flex-1 flex flex-col items-center gap-1.5 group">
+                                        <span className="text-[10px] text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                                            R$ {dia.receita.toFixed(0)}
+                                        </span>
+                                        <div className="w-full h-36 flex items-end">
+                                            <div
+                                                className={`w-full rounded-t-md transition-all ${ehHoje ? 'bg-[#e9463c]' : 'bg-orange-200'}`}
+                                                style={{ height: `${altura}%` }}
+                                            />
+                                        </div>
+                                        <span className={`text-[10px] font-medium ${ehHoje ? 'text-[#e9463c]' : 'text-gray-400'}`}>{dia.data}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
 
+                {/* Pedidos recentes */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
                     <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-semibold text-gray-900">Receita por Categoria</h3>
-                        <button type="button" className="p-1 rounded hover:bg-gray-100 text-gray-400">
-                            <span className="sr-only">Mais opções</span>
-                            ⋮
-                        </button>
-                    </div>
-                    <div className="flex flex-col sm:flex-row items-center gap-4">
-                        <div className={`w-32 h-32 rounded-full border-8 flex items-center justify-center shrink-0 ${(stats?.receitaTotal ?? 0) > 0
-                                ? 'border-gray-200 border-t-green-500 border-r-orange-500 border-b-red-400'
-                                : 'border-gray-200'
-                            }`}>
-                            <div className="text-center">
-                                <p className="text-lg font-bold text-gray-900">
-                                    R$ {(stats?.receitaTotal ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </p>
-                                <p className="text-xs text-gray-500">Receita Total</p>
-                            </div>
+                        <div>
+                            <h3 className="font-semibold text-gray-900">Pedidos recentes</h3>
+                            <p className="text-[10px] text-green-600 font-semibold uppercase tracking-wide flex items-center gap-1 mt-0.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" /> Tempo real
+                            </p>
                         </div>
-                        {(stats?.receitaTotal ?? 0) > 0 ? (
-                            <div className="flex flex-col gap-2 text-sm">
-                                <div className="flex items-center gap-2">
-                                    <span className="w-3 h-3 rounded-full bg-green-500" />
-                                    <span>Comida</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="w-3 h-3 rounded-full bg-red-500" />
-                                    <span>Bebida</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="w-3 h-3 rounded-full bg-orange-500" />
-                                    <span>Outros</span>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-sm text-gray-400">Sem dados para exibir</p>
-                        )}
                     </div>
+                    {loading ? (
+                        <div className="space-y-3">
+                            {[1, 2, 3].map(i => <div key={i} className="h-12 bg-gray-50 rounded-lg animate-pulse" />)}
+                        </div>
+                    ) : pedidosRecentes.length === 0 ? (
+                        <p className="text-sm text-gray-400 text-center py-8">Nenhum pedido ainda</p>
+                    ) : (
+                        <ul className="space-y-1 max-h-48 overflow-y-auto">
+                            {pedidosRecentes.map(pedido => {
+                                const st = STATUS_LABEL[pedido.status] || { label: pedido.status, classes: 'bg-gray-100 text-gray-600' };
+                                const totalItens = pedido.itens.reduce((s, i) => s + i.quantidade, 0);
+                                const nomeExibicao = pedido.comanda.mesaRelacao?.numero
+                                    ? `Mesa ${pedido.comanda.mesaRelacao.numero}`
+                                    : pedido.comanda.nomeCliente;
+                                return (
+                                    <li key={pedido.id} className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-medium text-gray-900 text-sm">#{pedido.numeroPedido} · {nomeExibicao}</span>
+                                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${st.classes}`}>{st.label}</span>
+                                            </div>
+                                            <p className="text-xs text-gray-400">{totalItens} {totalItens === 1 ? 'item' : 'itens'} · {tempoRelativo(pedido.createdAt)}</p>
+                                        </div>
+                                        <span className="text-sm font-semibold text-gray-900 shrink-0 ml-3">R$ {Number(pedido.total).toFixed(2)}</span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
                 </div>
             </div>
 
@@ -277,25 +319,31 @@ export default function AdminDashboardPage() {
                         <h3 className="font-semibold text-gray-900">Produtos em Alta</h3>
                         <Link
                             href="/admin/produtos"
-                            className="text-orange-600 hover:text-orange-700 text-sm font-medium inline-flex items-center gap-1"
+                            className="text-[#e9463c] hover:text-[#d42e24] text-sm font-medium inline-flex items-center gap-1"
                         >
                             Ver todos
                             <ArrowRight className="w-4 h-4" />
                         </Link>
                     </div>
-                    <ul className="space-y-3">
-                        {stats?.produtosEmAlta.map((item, i) => (
-                            <li key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
-                                        <UtensilsCrossed className="w-5 h-5 text-gray-500" />
+                    {loading ? (
+                        <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-10 bg-gray-50 rounded-lg animate-pulse" />)}</div>
+                    ) : stats?.produtosEmAlta.length ? (
+                        <ul className="space-y-3">
+                            {stats.produtosEmAlta.map((item, i) => (
+                                <li key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
+                                            <UtensilsCrossed className="w-5 h-5 text-gray-500" />
+                                        </div>
+                                        <span className="font-medium text-gray-900">{item.nome}</span>
                                     </div>
-                                    <span className="font-medium text-gray-900">{item.nome}</span>
-                                </div>
-                                <span className="text-gray-500 text-sm">Pedidos: {item.pedidos}</span>
-                            </li>
-                        ))}
-                    </ul>
+                                    <span className="text-gray-500 text-sm">Pedidos: {item.pedidos}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-sm text-gray-400 text-center py-8">Nenhum pedido hoje ainda</p>
+                    )}
                 </div>
 
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
@@ -303,25 +351,31 @@ export default function AdminDashboardPage() {
                         <h3 className="font-semibold text-gray-900">Estoque Esgotado</h3>
                         <Link
                             href="/admin/produtos"
-                            className="text-orange-600 hover:text-orange-700 text-sm font-medium inline-flex items-center gap-1"
+                            className="text-[#e9463c] hover:text-[#d42e24] text-sm font-medium inline-flex items-center gap-1"
                         >
                             Ver todos
                             <ArrowRight className="w-4 h-4" />
                         </Link>
                     </div>
-                    <ul className="space-y-3">
-                        {stats?.estoqueEsgotado.map((item, i) => (
-                            <li key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                                        <Coffee className="w-5 h-5 text-gray-400" />
+                    {loading ? (
+                        <div className="space-y-3">{[1, 2].map(i => <div key={i} className="h-10 bg-gray-50 rounded-lg animate-pulse" />)}</div>
+                    ) : stats?.estoqueEsgotado.length ? (
+                        <ul className="space-y-3">
+                            {stats.estoqueEsgotado.map((item, i) => (
+                                <li key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
+                                            <Coffee className="w-5 h-5 text-gray-400" />
+                                        </div>
+                                        <span className="font-medium text-gray-700">{item.nome}</span>
                                     </div>
-                                    <span className="font-medium text-gray-700">{item.nome}</span>
-                                </div>
-                                <span className="text-gray-500 text-sm">Disponível: {item.disponivelEm}</span>
-                            </li>
-                        ))}
-                    </ul>
+                                    <span className="text-gray-500 text-sm">{item.disponivelEm}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-sm text-gray-400 text-center py-8">Nenhum produto esgotado</p>
+                    )}
                 </div>
             </div>
         </div>

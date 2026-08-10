@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../config/database.js';
+import { pedidoInclude } from '../utils/prisma-includes.js';
 
 // ─── Analytics Avançados ──────────────────────────────────────────────────────
 
@@ -118,6 +119,20 @@ export const getAnalytics = async (req: Request, res: Response) => {
     }
 };
 
+/** Início do período de agregação do dashboard — 'hoje' (padrão) | 'mes' | 'ano' */
+export function inicioDoPeriodo(periodo: unknown): Date {
+    const agora = new Date();
+    if (periodo === 'ano') {
+        return new Date(agora.getFullYear(), 0, 1);
+    }
+    if (periodo === 'mes') {
+        return new Date(agora.getFullYear(), agora.getMonth(), 1);
+    }
+    const inicioHoje = new Date(agora);
+    inicioHoje.setHours(0, 0, 0, 0);
+    return inicioHoje;
+}
+
 export const getDashboardStats = async (req: Request, res: Response) => {
     try {
         const estabelecimentoId = (req as any).user?.estabelecimentoId;
@@ -126,11 +141,10 @@ export const getDashboardStats = async (req: Request, res: Response) => {
             return res.status(400).json({ message: 'Estabelecimento não identificado' });
         }
 
-        // Determinar o inicio do dia de hoje para métricas diárias
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const periodo = ['hoje', 'mes', 'ano'].includes(String(req.query.periodo)) ? String(req.query.periodo) : 'hoje';
+        const today = inicioDoPeriodo(periodo);
 
-        // 1. Receita total do dia (Pedidos Pagos)
+        // 1. Receita total do período (Pedidos Pagos)
         const pedidosHoje = await prisma.pedido.findMany({
             where: {
                 comanda: {
@@ -150,7 +164,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         const totalPedidos = pedidosHoje.length;
         const ticketMedio = totalPedidos > 0 ? receitaTotal / totalPedidos : 0;
 
-        // 2. Tipos de comandas do dia
+        // 2. Tipos de comandas do período
         const comandasHoje = await prisma.comanda.findMany({
             where: {
                 estabelecimentoId,
@@ -175,7 +189,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         });
 
         // 4. Produtos em Alta
-        // (Agrupamento via groupBy do Prisma ou puxando top 5 itens dos pedidos hoje)
+        // (Agrupamento via groupBy do Prisma ou puxando top 5 itens dos pedidos do período)
         const itensHoje = await prisma.pedidoItem.groupBy({
             by: ['produtoId'],
             where: {
@@ -240,6 +254,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         const mediaComida = totalAvaliacoes > 0 ? avaliacoesDb.reduce((acc: number, av: any) => acc + av.notaComida, 0) / totalAvaliacoes : 0;
 
         return res.json({
+            periodo,
             receitaTotal,
             totalPedidos,
             salao,
@@ -257,5 +272,45 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     } catch (error) {
         console.error('Erro no getDashboardStats:', error);
         return res.status(500).json({ message: 'Erro ao buscar métricas do dashboard' });
+    }
+};
+
+/**
+ * Lista os pedidos mais recentes do estabelecimento, de qualquer destino/status
+ * — usada tanto pelo widget "Pedidos recentes" do dashboard quanto pela visão
+ * consolidada de pedidos do admin.
+ */
+export const listarPedidosRecentes = async (req: Request, res: Response) => {
+    try {
+        const estabelecimentoId = (req as any).user?.estabelecimentoId;
+        if (!estabelecimentoId) {
+            return res.status(400).json({ message: 'Estabelecimento não identificado' });
+        }
+
+        const limit = Math.min(Number(req.query.limit) || 8, 50);
+        const statusParam = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined;
+
+        const pedidos = await prisma.pedido.findMany({
+            where: {
+                comanda: { estabelecimentoId },
+                ...(statusParam && { status: { in: statusParam as any[] } }),
+            },
+            include: {
+                ...pedidoInclude,
+                comanda: {
+                    include: {
+                        ...pedidoInclude.comanda.include,
+                        enderecoEntrega: true,
+                    },
+                },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+        });
+
+        return res.json(pedidos);
+    } catch (error) {
+        console.error('Erro no listarPedidosRecentes:', error);
+        return res.status(500).json({ message: 'Erro ao buscar pedidos recentes' });
     }
 };

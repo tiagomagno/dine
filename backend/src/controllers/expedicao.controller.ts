@@ -10,7 +10,7 @@ import { logger } from '../utils/logger.js';
 /**
  * Listar pedidos para a tela de Expedição (Kanban 2 colunas)
  * Coluna 1 — Prontos (saíram da cozinha/bar, aguardando conferência)
- * Coluna 2 — Em Expedição (em conferência / embalagem)
+ * Coluna 2 — Saiu para Entrega (em conferência / embalagem / a caminho)
  */
 export const listarPedidos = asyncHandler(async (req: AuthRequest, res: Response) => {
     const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
@@ -22,21 +22,23 @@ export const listarPedidos = asyncHandler(async (req: AuthRequest, res: Response
                 estabelecimentoId,
                 status: { in: ['ativa', 'paga'] },
             },
-            status: { in: ['pronto', 'em_expedicao'] },
+            status: { in: ['pronto', 'saiu_para_entrega'] },
         },
         include: pedidoInclude,
         orderBy: { createdAt: 'asc' },
     });
 
     res.json({
-        prontos:      pedidos.filter(p => p.status === 'pronto'),
-        emExpedicao:  pedidos.filter(p => p.status === 'em_expedicao'),
+        prontos:          pedidos.filter(p => p.status === 'pronto'),
+        saiuParaEntrega:  pedidos.filter(p => p.status === 'saiu_para_entrega'),
     });
 });
 
 /**
  * Atualizar status do pedido via expedição
- * Transições permitidas: pronto → em_expedicao | em_expedicao → entregue
+ * Transições permitidas: pronto → saiu_para_entrega | saiu_para_entrega → entregue
+ * A validação de transição em si é responsabilidade do pedidoService
+ * (fonte única de verdade) — aqui só restringimos quais status esta tela pode setar.
  */
 export const atualizarStatus = asyncHandler(async (req: AuthRequest, res: Response) => {
     const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
@@ -46,7 +48,7 @@ export const atualizarStatus = asyncHandler(async (req: AuthRequest, res: Respon
     if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
     if (!status) throw new BadRequestError('Status é obrigatório');
 
-    const statusPermitidos = ['em_expedicao', 'entregue', 'cancelado'];
+    const statusPermitidos = ['saiu_para_entrega', 'entregue', 'cancelado'];
     if (!statusPermitidos.includes(status)) {
         throw new BadRequestError(`Status inválido. Permitidos: ${statusPermitidos.join(', ')}`);
     }
@@ -55,14 +57,6 @@ export const atualizarStatus = asyncHandler(async (req: AuthRequest, res: Respon
         where: { id, comanda: { estabelecimentoId } },
     });
     if (!pedido) throw new BadRequestError('Pedido não encontrado');
-
-    const transicoesValidas: Record<string, string[]> = {
-        pronto:       ['em_expedicao', 'cancelado'],
-        em_expedicao: ['entregue',     'cancelado'],
-    };
-    if (!transicoesValidas[pedido.status]?.includes(status)) {
-        throw new BadRequestError(`Transição inválida: ${pedido.status} → ${status}`);
-    }
 
     const pedidoAtualizado = await pedidoService.atualizarStatus(id, status, req.userId);
 

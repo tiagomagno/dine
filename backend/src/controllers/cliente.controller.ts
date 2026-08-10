@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { clienteService } from '../services/cliente.service.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
+import { ForbiddenError } from '../types/errors.js';
 
 /** Escanear QR Code da mesa (modelo local: bar/restaurante/hotelaria) */
 export const escanearQRCode = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -58,23 +59,25 @@ export const loginCliente = asyncHandler(async (req: AuthRequest, res: Response)
     res.json(resultado);
 });
 
-/** Buscar dados do cliente por ID */
+/** Buscar dados do cliente por ID — exige sessão do próprio cliente */
 export const buscarCliente = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
+    if (req.clienteId !== id) throw new ForbiddenError('Acesso negado');
     const cliente = await clienteService.buscarCliente(id);
     res.json(cliente);
 });
 
-/** Listar endereços do cliente */
+/** Listar endereços do cliente — exige sessão do próprio cliente */
 export const listarEnderecos = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { clienteId } = req.params;
+    if (req.clienteId !== clienteId) throw new ForbiddenError('Acesso negado');
     const enderecos = await clienteService.listarEnderecos(clienteId);
     res.json(enderecos);
 });
 
-/** Adicionar endereço ao cliente */
+/** Adicionar endereço ao cliente — sempre no cliente da sessão, nunca no clienteId do body */
 export const adicionarEndereco = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const endereco = await clienteService.adicionarEndereco(req.body);
+    const endereco = await clienteService.adicionarEndereco({ ...req.body, clienteId: req.clienteId! });
     res.status(201).json(endereco);
 });
 

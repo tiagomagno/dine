@@ -20,7 +20,7 @@ export interface PedidoItem {
 export interface Pedido {
     id: string;
     numeroPedido: number;
-    status: 'criado' | 'aguardando_pagamento' | 'pago' | 'em_preparo' | 'pronto' | 'em_expedicao' | 'entregue' | 'cancelado';
+    status: 'recebido' | 'aguardando_pagamento' | 'pago' | 'confirmado' | 'em_preparo' | 'pronto' | 'saiu_para_entrega' | 'entregue' | 'cancelado' | 'recusado';
     total: number;
     createdAt: string;
     itens: PedidoItem[];

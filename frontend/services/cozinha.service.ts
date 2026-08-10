@@ -15,7 +15,7 @@ export interface PedidoItem {
 export interface PedidoCozinha {
     id: string;
     numeroPedido: number;
-    status: 'pago' | 'em_preparo' | 'pronto' | 'entregue';
+    status: 'recebido' | 'pago' | 'confirmado' | 'em_preparo' | 'pronto' | 'saiu_para_entrega' | 'entregue' | 'cancelado' | 'recusado';
     createdAt: string;
     emPreparoAt?: string;
     comanda: {
@@ -34,7 +34,7 @@ export interface KanbanData {
 }
 
 export const cozinhaService = {
-    listarPedidos: async (destino?: 'COZINHA' | 'BAR') => {
+    listarPedidos: async (destino?: 'COZINHA' | 'BAR' | 'SOBREMESAS') => {
         const response = await api.get<KanbanData>('/cozinha/pedidos', {
             params: { destino }
         });

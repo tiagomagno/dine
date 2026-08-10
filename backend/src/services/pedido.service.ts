@@ -55,7 +55,7 @@ export class PedidoService {
         }
 
         let total = 0;
-        let destino: 'BAR' | 'COZINHA' | null = null;
+        let destino: 'BAR' | 'COZINHA' | 'SOBREMESAS' | null = null;
 
         const itensComPreco = data.itens.map((item) => {
             const produto = produtos.find((p) => p.id === item.produtoId)!;
@@ -72,6 +72,7 @@ export class PedidoService {
                 precoUnitario,
                 subtotal,
                 observacoes: item.observacoes,
+                ingredientesRemovidos: item.ingredientesRemovidos ?? [],
                 ...(item.adicionaisIds?.length ? {
                     adicionais: {
                         create: item.adicionaisIds
@@ -90,7 +91,7 @@ export class PedidoService {
             data: {
                 comandaId: comanda.id,
                 numeroPedido,
-                status: 'criado',
+                status: 'recebido',
                 destino,
                 total,
                 observacoes: data.observacoes,
@@ -133,21 +134,24 @@ export class PedidoService {
      * Transições de status permitidas
      * Estado atual → estados válidos para o próximo
      *
-     * 'pago' = liberado para produção. No modelo formaPagamento 'imediato' isso
-     * coincide com pagamento confirmado (manual ou via webhook de gateway);
-     * no modelo 'final' (conta aberta) o garçom aprova antes do dinheiro trocar
-     * de mãos. A verdade financeira definitiva mora em Comanda.status/Transacao,
-     * nunca aqui.
+     * 'recebido' → pedido chegou, aguardando aceite do estabelecimento (e,
+     * quando aplicável, do pagamento). 'confirmado' é o aceite explícito —
+     * pelo garçom (conta aberta, antes do pagamento) ou pela cozinha (pedidos
+     * já pagos, ex. delivery via gateway) — e é obrigatório antes do preparo.
+     * 'pago' = pagamento confirmado (manual ou via webhook de gateway); a
+     * verdade financeira definitiva mora em Comanda.status/Transacao, nunca aqui.
      */
     static readonly TRANSICOES_VALIDAS: Record<string, string[]> = {
-        criado:               ['aguardando_pagamento', 'pago', 'cancelado'],
-        aguardando_pagamento: ['pago', 'cancelado'],
-        pago:                 ['em_preparo', 'cancelado'],
-        em_preparo:           ['pronto',     'cancelado'],
-        pronto:               ['em_expedicao', 'entregue', 'cancelado'], // em_expedicao para delivery, entregue para local
-        em_expedicao:         ['entregue',   'cancelado'],
-        entregue:             [],   // estado final — sem mais transições
-        cancelado:            [],   // estado final — sem mais transições
+        recebido:              ['aguardando_pagamento', 'pago', 'confirmado', 'cancelado', 'recusado'],
+        aguardando_pagamento:  ['pago', 'cancelado'],
+        pago:                  ['confirmado', 'cancelado', 'recusado'],
+        confirmado:            ['em_preparo', 'cancelado'],
+        em_preparo:            ['pronto',     'cancelado'],
+        pronto:                ['saiu_para_entrega', 'entregue', 'cancelado'], // saiu_para_entrega para delivery, entregue para local
+        saiu_para_entrega:     ['entregue',   'cancelado'],
+        entregue:              [],   // estado final — sem mais transições
+        cancelado:             [],   // estado final — sem mais transições
+        recusado:              [],   // estado final — sem mais transições
     };
 
     /**
@@ -178,16 +182,20 @@ export class PedidoService {
 
         if (status === 'pago') {
             dataAtualizacao.pagoAt = new Date();
+        } else if (status === 'confirmado') {
+            dataAtualizacao.confirmadoAt = new Date();
         } else if (status === 'em_preparo') {
             dataAtualizacao.emPreparoAt = new Date();
         } else if (status === 'pronto') {
             dataAtualizacao.prontoAt = new Date();
-        } else if (status === 'em_expedicao') {
-            dataAtualizacao.emExpedicaoAt = new Date();
+        } else if (status === 'saiu_para_entrega') {
+            dataAtualizacao.saiuParaEntregaAt = new Date();
         } else if (status === 'entregue') {
             dataAtualizacao.entregueAt = new Date();
         } else if (status === 'cancelado') {
             dataAtualizacao.canceladoAt = new Date();
+        } else if (status === 'recusado') {
+            dataAtualizacao.recusadoAt = new Date();
         }
 
         // Atualizar pedido
