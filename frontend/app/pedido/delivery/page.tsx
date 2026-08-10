@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronRight, MapPin, User, Phone, Mail, Home, X, Loader2, CheckCircle, Truck, Plus } from 'lucide-react';
+import { ChevronRight, MapPin, User, Phone, Mail, Home, X, Loader2, CheckCircle, Truck, Plus, ShoppingBag, Calendar, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
@@ -52,10 +52,18 @@ function PedidoDeliveryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const estabelecimentoId = searchParams.get('id') || '';
-  const taxaEntrega = parseFloat(searchParams.get('taxa') || '0') || 0;
+  const taxaEntregaInicial = parseFloat(searchParams.get('taxa') || '0') || 0;
+  const [taxaEntrega, setTaxaEntrega] = useState(taxaEntregaInicial);
+  const [resolvendoTaxa, setResolvendoTaxa] = useState(false);
+  const aceitaRetirada = searchParams.get('retirada') === '1';
 
   // Navegação
   const [etapa, setEtapa] = useState<Etapa>('itens');
+
+  // Modalidade (entrega ou retirada) e agendamento
+  const [modalidade, setModalidade] = useState<'delivery' | 'retirada'>('delivery');
+  const [tipoAgendamento, setTipoAgendamento] = useState<'agora' | 'agendado'>('agora');
+  const [dataAgendada, setDataAgendada] = useState('');
 
   // Carrinho
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
@@ -91,6 +99,8 @@ function PedidoDeliveryContent() {
   // Submit
   const [loading, setLoading] = useState(false);
   const [pedidoCriado, setPedidoCriado] = useState<any>(null);
+  const [formasPagamentoAceitas, setFormasPagamentoAceitas] = useState<MetodoPagamento[]>(['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']);
+  const [estabelecimentoSlug, setEstabelecimentoSlug] = useState('');
 
   useEffect(() => {
     const salvo = localStorage.getItem('carrinho');
@@ -101,8 +111,25 @@ function PedidoDeliveryContent() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!estabelecimentoId) return;
+    fetch(`${API_URL}/api/cardapio/estabelecimento/${estabelecimentoId}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d?.slug) setEstabelecimentoSlug(d.slug);
+        const cfg = typeof d?.configuracoes === 'string' ? JSON.parse(d.configuracoes) : d?.configuracoes;
+        if (Array.isArray(cfg?.formasPagamento) && cfg.formasPagamento.length > 0) {
+          setFormasPagamentoAceitas(cfg.formasPagamento);
+        }
+      })
+      .catch(() => { /* mantém o fallback com todas as formas */ });
+  }, [estabelecimentoId]);
+
+  const metodosPagamentoDisponiveis = METODOS_PAGAMENTO.filter(m => formasPagamentoAceitas.includes(m.id));
+
   const total = carrinho.reduce((s, i) => s + i.preco * i.quantidade, 0);
-  const totalFinal = total + taxaEntrega;
+  const taxaAplicada = modalidade === 'retirada' ? 0 : taxaEntrega;
+  const totalFinal = total + taxaAplicada;
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -178,6 +205,26 @@ function PedidoDeliveryContent() {
     }
   };
 
+  /** Consulta a taxa de entrega real (por área/bairro) no backend antes de avançar */
+  const resolverTaxaEntrega = async (bairroConsultado: string): Promise<boolean> => {
+    setResolvendoTaxa(true);
+    try {
+      const res = await fetch(`${API_URL}/api/cardapio/estabelecimento/${estabelecimentoId}/taxa-entrega?bairro=${encodeURIComponent(bairroConsultado)}`);
+      if (!res.ok) return true; // endpoint indisponível — segue com a taxa já conhecida
+      const data = await res.json();
+      if (!data.disponivel) {
+        toast.error(data.mensagem || 'Não realizamos entregas neste bairro');
+        return false;
+      }
+      setTaxaEntrega(data.taxaEntrega);
+      return true;
+    } catch {
+      return true; // falha de rede — não bloqueia o checkout, backend revalida de qualquer forma
+    } finally {
+      setResolvendoTaxa(false);
+    }
+  };
+
   /** Avançar etapa — centraliza toda a lógica de navegação */
   const avancarEtapa = async () => {
     if (etapa === 'itens') {
@@ -185,10 +232,14 @@ function PedidoDeliveryContent() {
     } else if (etapa === 'cliente') {
       if (!validarCliente()) return;
       await buscarClientePorTelefone();
-      setEtapa('endereco');
+      setEtapa(modalidade === 'retirada' ? 'pagamento' : 'endereco');
     } else if (etapa === 'endereco') {
       const usandoEnderecoSalvo = enderecoSelecionadoId && !modoNovoEndereco;
       if (!usandoEnderecoSalvo && !validarFormEndereco()) return;
+      const bairroEfetivo = usandoEnderecoSalvo
+        ? clienteSalvo?.enderecos.find(e => e.id === enderecoSelecionadoId)?.bairro
+        : bairro;
+      if (bairroEfetivo && !(await resolverTaxaEntrega(bairroEfetivo))) return;
       setEtapa('pagamento');
     } else if (etapa === 'pagamento') {
       if (!metodoPagamento) { toast.error('Selecione uma forma de pagamento'); return; }
@@ -199,6 +250,7 @@ function PedidoDeliveryContent() {
   // ─── Endereço para exibição na confirmação ─────────────────────────────────
 
   const enderecoExibicao: EnderecoSalvo | null = (() => {
+    if (modalidade === 'retirada') return null;
     if (enderecoSelecionadoId && !modoNovoEndereco && clienteSalvo) {
       return clienteSalvo.enderecos.find(e => e.id === enderecoSelecionadoId) ?? null;
     }
@@ -211,31 +263,41 @@ function PedidoDeliveryContent() {
   // ─── Finalizar pedido ──────────────────────────────────────────────────────
 
   const finalizarPedido = async () => {
+    if (tipoAgendamento === 'agendado' && !dataAgendada) {
+      toast.error('Escolha a data e hora do agendamento');
+      return;
+    }
     setLoading(true);
     try {
-      const usandoEnderecoSalvo = enderecoSelecionadoId && !modoNovoEndereco;
       const body: Record<string, unknown> = {
         estabelecimentoId,
         cliente: { nome, telefone, email: email || undefined },
         itens: carrinho.map(i => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
         observacoes: observacoes || undefined,
-        taxaEntrega,
+        taxaEntrega: taxaAplicada,
         formaPagamento: 'imediato',
         metodoPagamento: metodoPagamento || undefined,
+        modalidadeEntrega: modalidade,
+        agendadoPara: tipoAgendamento === 'agendado' && dataAgendada ? new Date(dataAgendada).toISOString() : undefined,
       };
-      if (usandoEnderecoSalvo) {
-        body.enderecoId = enderecoSelecionadoId;
+      if (modalidade === 'retirada') {
+        // Sem endereço para retirada
       } else {
-        body.endereco = {
-          cep: cep.replace(/\D/g, ''),
-          logradouro,
-          numero,
-          complemento: complemento || undefined,
-          bairro,
-          cidade,
-          estado,
-          referencia: referencia || undefined,
-        };
+        const usandoEnderecoSalvo = enderecoSelecionadoId && !modoNovoEndereco;
+        if (usandoEnderecoSalvo) {
+          body.enderecoId = enderecoSelecionadoId;
+        } else {
+          body.endereco = {
+            cep: cep.replace(/\D/g, ''),
+            logradouro,
+            numero,
+            complemento: complemento || undefined,
+            bairro,
+            cidade,
+            estado,
+            referencia: referencia || undefined,
+          };
+        }
       }
 
       const res = await fetch(`${API_URL}/api/cliente/delivery/pedido`, {
@@ -263,7 +325,7 @@ function PedidoDeliveryContent() {
   const passos: { id: Etapa; label: string }[] = [
     { id: 'itens',       label: 'Itens' },
     { id: 'cliente',     label: 'Você' },
-    { id: 'endereco',    label: 'Endereço' },
+    ...(modalidade === 'retirada' ? [] : [{ id: 'endereco' as Etapa, label: 'Endereço' }]),
     { id: 'pagamento',   label: 'Pagamento' },
     { id: 'confirmacao', label: 'Confirmar' },
   ];
@@ -302,7 +364,7 @@ function PedidoDeliveryContent() {
             </button>
           )}
           <button
-            onClick={() => router.push(`/cardapio?id=${estabelecimentoId}`)}
+            onClick={() => router.push(estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '/')}
             className="px-8 py-3 bg-white text-slate-700 font-semibold rounded-2xl border border-slate-200 hover:bg-slate-50 transition-all"
           >
             Voltar ao Cardápio
@@ -326,7 +388,7 @@ function PedidoDeliveryContent() {
               if (etapa === 'itens') router.back();
               else if (etapa === 'cliente') setEtapa('itens');
               else if (etapa === 'endereco') setEtapa('cliente');
-              else if (etapa === 'pagamento') setEtapa('endereco');
+              else if (etapa === 'pagamento') setEtapa(modalidade === 'retirada' ? 'cliente' : 'endereco');
               else if (etapa === 'confirmacao') setEtapa('pagamento');
             }}
             className="p-2 hover:bg-slate-100 rounded-full transition-colors"
@@ -365,6 +427,24 @@ function PedidoDeliveryContent() {
         {etapa === 'itens' && (
           <>
             <h2 className="text-lg font-extrabold text-slate-900 mb-4">Seu pedido</h2>
+
+            {aceitaRetirada && (
+              <div className="grid grid-cols-2 gap-3 mb-6">
+                <button
+                  onClick={() => setModalidade('delivery')}
+                  className={`flex items-center justify-center gap-2 p-4 rounded-2xl border-2 font-bold text-sm transition-all ${modalidade === 'delivery' ? 'border-[#FF6B00] bg-orange-50 text-[#FF6B00]' : 'border-slate-200 bg-white text-slate-500'}`}
+                >
+                  <Truck className="w-4 h-4" /> Entrega
+                </button>
+                <button
+                  onClick={() => setModalidade('retirada')}
+                  className={`flex items-center justify-center gap-2 p-4 rounded-2xl border-2 font-bold text-sm transition-all ${modalidade === 'retirada' ? 'border-[#FF6B00] bg-orange-50 text-[#FF6B00]' : 'border-slate-200 bg-white text-slate-500'}`}
+                >
+                  <ShoppingBag className="w-4 h-4" /> Retirada
+                </button>
+              </div>
+            )}
+
             <div className="space-y-3 mb-6">
               {carrinho.map((item, i) => (
                 <div key={i} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center gap-4">
@@ -386,10 +466,11 @@ function PedidoDeliveryContent() {
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-6">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-[#FF6B00]" /> Taxa de entrega
+                  {modalidade === 'retirada' ? <ShoppingBag className="w-4 h-4 text-[#FF6B00]" /> : <Truck className="w-4 h-4 text-[#FF6B00]" />}
+                  {modalidade === 'retirada' ? 'Retirada no local' : 'Taxa de entrega'}
                 </span>
                 <span className="text-sm font-bold text-slate-900">
-                  {taxaEntrega === 0 ? 'Grátis' : `R$ ${taxaEntrega.toFixed(2)}`}
+                  {taxaAplicada === 0 ? 'Grátis' : `R$ ${taxaAplicada.toFixed(2)}`}
                 </span>
               </div>
             </div>
@@ -400,8 +481,8 @@ function PedidoDeliveryContent() {
                 <span className="font-semibold">R$ {total.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm mb-3">
-                <span className="text-slate-500">Entrega</span>
-                <span className="font-semibold">{taxaEntrega === 0 ? 'Grátis' : `R$ ${taxaEntrega.toFixed(2)}`}</span>
+                <span className="text-slate-500">{modalidade === 'retirada' ? 'Retirada' : 'Entrega'}</span>
+                <span className="font-semibold">{taxaAplicada === 0 ? 'Grátis' : `R$ ${taxaAplicada.toFixed(2)}`}</span>
               </div>
               <div className="flex justify-between text-base font-extrabold text-slate-900 border-t pt-3">
                 <span>Total</span>
@@ -568,7 +649,7 @@ function PedidoDeliveryContent() {
             <h2 className="text-lg font-extrabold text-slate-900 mb-1">Forma de pagamento</h2>
             <p className="text-sm text-slate-400 mb-6">Você pagará ao receber o pedido.</p>
             <div className="space-y-3">
-              {METODOS_PAGAMENTO.map((metodo) => {
+              {metodosPagamentoDisponiveis.map((metodo) => {
                 const selecionado = metodoPagamento === metodo.id;
                 return (
                   <button
@@ -627,8 +708,13 @@ function PedidoDeliveryContent() {
               <p className="text-xs text-slate-400">{telefone}{email ? ` · ${email}` : ''}</p>
             </div>
 
-            {/* Endereço */}
-            {enderecoExibicao && (
+            {/* Endereço ou Retirada */}
+            {modalidade === 'retirada' ? (
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
+                <div className="flex items-center gap-2 mb-2"><ShoppingBag className="w-4 h-4 text-[#FF6B00]" /><h3 className="font-bold text-sm text-slate-700">Retirada</h3></div>
+                <p className="text-sm text-slate-900">Você vai retirar o pedido no local.</p>
+              </div>
+            ) : enderecoExibicao && (
               <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
                 <div className="flex items-center gap-2 mb-2"><Home className="w-4 h-4 text-[#FF6B00]" /><h3 className="font-bold text-sm text-slate-700">Entrega</h3></div>
                 <p className="text-sm text-slate-900">{enderecoExibicao.logradouro}, {enderecoExibicao.numero}{enderecoExibicao.complemento ? `, ${enderecoExibicao.complemento}` : ''}</p>
@@ -636,6 +722,34 @@ function PedidoDeliveryContent() {
                 {enderecoExibicao.referencia && <p className="text-xs text-slate-400 mt-0.5">Ref: {enderecoExibicao.referencia}</p>}
               </div>
             )}
+
+            {/* Agendamento */}
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
+              <div className="flex items-center gap-2 mb-3"><Calendar className="w-4 h-4 text-[#FF6B00]" /><h3 className="font-bold text-sm text-slate-700">Quando?</h3></div>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <button
+                  onClick={() => setTipoAgendamento('agora')}
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-semibold text-sm transition-all ${tipoAgendamento === 'agora' ? 'border-[#FF6B00] bg-orange-50 text-[#FF6B00]' : 'border-slate-200 text-slate-500'}`}
+                >
+                  <Clock className="w-4 h-4" /> Pedir agora
+                </button>
+                <button
+                  onClick={() => setTipoAgendamento('agendado')}
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-semibold text-sm transition-all ${tipoAgendamento === 'agendado' ? 'border-[#FF6B00] bg-orange-50 text-[#FF6B00]' : 'border-slate-200 text-slate-500'}`}
+                >
+                  <Calendar className="w-4 h-4" /> Agendar
+                </button>
+              </div>
+              {tipoAgendamento === 'agendado' && (
+                <input
+                  type="datetime-local"
+                  value={dataAgendada}
+                  min={new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16)}
+                  onChange={e => setDataAgendada(e.target.value)}
+                  className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
+                />
+              )}
+            </div>
 
             {/* Pagamento */}
             {metodoPagamento && (() => {
@@ -676,7 +790,7 @@ function PedidoDeliveryContent() {
             {/* Total */}
             <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
               <div className="flex justify-between text-sm mb-1"><span className="text-slate-500">Subtotal</span><span>R$ {total.toFixed(2)}</span></div>
-              <div className="flex justify-between text-sm mb-3"><span className="text-slate-500">Taxa de entrega</span><span>{taxaEntrega === 0 ? 'Grátis' : `R$ ${taxaEntrega.toFixed(2)}`}</span></div>
+              <div className="flex justify-between text-sm mb-3"><span className="text-slate-500">{modalidade === 'retirada' ? 'Retirada' : 'Taxa de entrega'}</span><span>{taxaAplicada === 0 ? 'Grátis' : `R$ ${taxaAplicada.toFixed(2)}`}</span></div>
               <div className="flex justify-between font-extrabold text-slate-900 border-t pt-3"><span>Total</span><span className="text-[#FF6B00]">R$ {totalFinal.toFixed(2)}</span></div>
             </div>
           </>
@@ -689,10 +803,10 @@ function PedidoDeliveryContent() {
           {etapa !== 'confirmacao' ? (
             <button
               onClick={avancarEtapa}
-              disabled={buscandoCliente}
+              disabled={buscandoCliente || resolvendoTaxa}
               className="w-full bg-[#FF6B00] hover:bg-orange-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center gap-2 text-base disabled:opacity-60"
             >
-              {buscandoCliente
+              {buscandoCliente || resolvendoTaxa
                 ? <><Loader2 className="w-5 h-5 animate-spin" /> Verificando...</>
                 : <>Continuar <ChevronRight className="w-5 h-5" /></>
               }

@@ -3,9 +3,36 @@
 import { useState, useEffect, Suspense } from 'react';
 import { toast } from 'react-hot-toast';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { WarningCircle } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
+import Cookies from 'js-cookie';
+import TermosModal from '@/components/TermosModal';
+
+const apiBaseUrl = () => (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333').replace(/\/api\/?$/, '');
+
+function IconeGoogle() {
+    return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.47c-.28 1.5-1.13 2.77-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.92l-3.88-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.26v3.1C3.24 21.3 7.28 24 12 24z" />
+            <path fill="#FBBC05" d="M5.27 14.27a7.2 7.2 0 0 1 0-4.54v-3.1H1.26a12 12 0 0 0 0 10.74z" />
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.28 0 3.24 2.7 1.26 6.63l4.01 3.1C6.22 6.87 8.87 4.75 12 4.75z" />
+        </svg>
+    );
+}
+
+function IconeMicrosoft() {
+    return (
+        <svg className="w-5 h-5" viewBox="0 0 23 23">
+            <rect x="1" y="1" width="10" height="10" fill="#F25022" />
+            <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
+            <rect x="1" y="12" width="10" height="10" fill="#00A4EF" />
+            <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
+        </svg>
+    );
+}
 
 function CadastroContent() {
     const router = useRouter();
@@ -15,14 +42,15 @@ function CadastroContent() {
     const [nomefantasia, setNomefantasia] = useState('');
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
-    const [confirmarSenha, setConfirmarSenha] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [operaLocal, setOperaLocal] = useState(false);
+    const [operaLocal, setOperaLocal] = useState(true);
     const [operaHospedado, setOperaHospedado] = useState(false);
     const [operaDelivery, setOperaDelivery] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
     const [isFetchingLead, setIsFetchingLead] = useState(false);
+    const [termosAbertos, setTermosAbertos] = useState(false);
+    const [erro, setErro] = useState('');
 
     // Auto-preenchimento via Lead Token
     useEffect(() => {
@@ -30,8 +58,7 @@ function CadastroContent() {
             const fetchLead = async () => {
                 setIsFetchingLead(true);
                 try {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333';
-                    const baseUrl = apiUrl.endsWith('/api') ? apiUrl.slice(0, -4) : apiUrl;
+                    const baseUrl = apiBaseUrl();
                     const res = await fetch(`${baseUrl}/api/auth/pre-cadastro/${leadToken}`);
                     if (res.ok) {
                         const data = await res.json();
@@ -50,23 +77,22 @@ function CadastroContent() {
         }
     }, [leadToken]);
 
+    const handleOAuth = (provider: 'google' | 'microsoft') => {
+        window.location.href = `${apiBaseUrl()}/api/auth/oauth/${provider}?action=signup`;
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setErro('');
 
         if (!nomefantasia.trim() || !email.trim() || !senha.trim()) {
-            toast.error('Por favor, preencha todos os campos obrigatórios');
-            return;
-        }
-
-        if (!operaLocal && !operaHospedado && !operaDelivery) {
-            toast.error('Selecione pelo menos um canal de consumo');
+            setErro('Por favor, preencha todos os campos obrigatórios');
             return;
         }
 
         setIsLoading(true);
 
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333';
-        const baseUrl = apiUrl.endsWith('/api') ? apiUrl.slice(0, -4) : apiUrl;
+        const baseUrl = apiBaseUrl();
 
         try {
             const payload = {
@@ -102,6 +128,10 @@ function CadastroContent() {
             const data = await response.json();
             if (data.token) {
                 localStorage.setItem('token', data.token);
+                // Mesmo motivo do login: o middleware precisa do token num
+                // cookie pra decidir o gate de onboarding assim que o
+                // usuário cair no wizard.
+                Cookies.set('token', data.token, { expires: 7, sameSite: 'lax' });
             }
 
             toast.success('Conta criada com sucesso!');
@@ -109,132 +139,103 @@ function CadastroContent() {
         } catch (error: any) {
             const rawMsg = error?.message || 'Erro ao realizar cadastro';
             if (rawMsg.includes('fetch') || error?.name === 'TypeError') {
-                toast.error('Não foi possível conectar ao servidor.');
+                setErro('Não foi possível conectar ao servidor.');
             } else {
-                toast.error(rawMsg);
+                setErro(rawMsg);
             }
         } finally {
             setIsLoading(false);
         }
     };
 
-    if (isSuccess) {
-        return (
-            <main className="min-h-screen flex flex-col bg-surface-dim font-sans">
-                <div className="flex-grow flex items-center justify-center p-6">
-                    <div className="w-full max-w-lg text-center">
-                        {/* Success Icon */}
-                        <div className="mx-auto mb-8 w-24 h-24 rounded-full bg-secondary-container/30 flex items-center justify-center relative">
-                            <div className="w-16 h-16 rounded-full bg-secondary-container flex items-center justify-center">
-                                <span className="material-symbols-outlined text-secondary text-4xl" style={{"fontVariationSettings":"'FILL' 1"}}>check_circle</span>
-                            </div>
-                            <div className="absolute inset-0 rounded-full border border-secondary-container/30 animate-ping opacity-30"></div>
-                        </div>
+    // Auto-redirect após sucesso
+    useEffect(() => {
+        if (isSuccess) {
+            const timer = setTimeout(() => {
+                router.push('/boas-vindas');
+            }, 3000);
+            return () => clearTimeout(timer);
+        }
+    }, [isSuccess, router]);
 
-                        <h1 className="text-4xl font-display font-extrabold text-white tracking-tight mb-3">
-                            Tudo pronto!
-                        </h1>
-                        <p className="text-on-surface-variant text-lg leading-relaxed mb-10">
-                            Bem-vindo ao DINE. Agora você já pode começar a configurar seu estabelecimento e revolucionar sua operação.
-                        </p>
-
-                        <div className="glass-card rounded-2xl p-8 mb-6 text-left">
-                            <div className="flex items-center gap-2 mb-4">
-                                <span className="material-symbols-outlined text-primary-container text-sm" style={{"fontVariationSettings":"'FILL' 1"}}>rocket_launch</span>
-                                <span className="text-xs font-label font-bold text-primary-container uppercase tracking-widest">Próximos Passos</span>
-                            </div>
-                            <button
-                                onClick={() => router.push('/boas-vindas')}
-                                className="w-full bg-primary-container hover:bg-inverse-primary text-on-primary-container font-bold py-4 rounded-xl signature-glow hover:scale-[1.02] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2"
-                            >
-                                Acessar meu Painel
-                                <span className="material-symbols-outlined">arrow_forward</span>
-                            </button>
-                        </div>
-
-                        <div className="flex items-start gap-3 text-left glass-card rounded-xl p-4">
-                            <span className="material-symbols-outlined text-tertiary mt-0.5" style={{"fontVariationSettings":"'FILL' 1"}}>mark_email_unread</span>
-                            <span className="text-on-surface-variant text-sm leading-relaxed">
-                                Enviamos um e-mail com o <strong className="text-on-surface font-semibold">link de acesso exclusivo</strong> do seu estabelecimento para que você não o perca.
-                            </span>
-                        </div>
+    const successModal = isSuccess ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-300">
+            <div className="bg-white rounded-2xl shadow-2xl p-10 max-w-md w-full mx-4 text-center animate-in zoom-in-95 duration-300">
+                {/* Success Icon */}
+                <div className="mx-auto mb-6 w-20 h-20 rounded-full bg-green-50 flex items-center justify-center relative">
+                    <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center">
+                        <span className="material-symbols-outlined text-green-600 text-3xl" style={{"fontVariationSettings":"'FILL' 1"}}>check_circle</span>
                     </div>
                 </div>
 
-                <footer className="bg-surface-container-lowest border-t border-white/5 py-8 w-full">
-                    <div className="max-w-7xl mx-auto px-8 flex flex-col md:flex-row justify-between items-center gap-4">
-                        <p className="text-[10px] font-label uppercase tracking-widest text-neutral-500">
-                            © {new Date().getFullYear()} DINE Gestão Gastronômica. Culinary Kineticism.
-                        </p>
-                        <div className="flex gap-8">
-                            <a className="text-[10px] font-label uppercase tracking-widest text-neutral-500 hover:text-primary transition-colors" href="#">Suporte</a>
-                            <a className="text-[10px] font-label uppercase tracking-widest text-neutral-500 hover:text-primary transition-colors" href="#">Segurança</a>
-                        </div>
-                    </div>
-                </footer>
-            </main>
-        );
-    }
+                <h2 className="text-2xl font-display font-extrabold text-neutral-900 tracking-tight mb-2">
+                    Tudo pronto!
+                </h2>
+                <p className="text-neutral-600 text-sm leading-relaxed mb-8">
+                    Sua conta foi criada com sucesso. Vamos configurar seu estabelecimento.
+                </p>
+
+                <button
+                    onClick={() => router.push('/boas-vindas')}
+                    className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3.5 rounded-xl active:scale-95 transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg text-sm"
+                >
+                    Configurar meu Estabelecimento
+                    <span className="material-symbols-outlined text-lg">arrow_forward</span>
+                </button>
+
+                <p className="text-neutral-400 text-xs mt-4">Redirecionando automaticamente em instantes...</p>
+            </div>
+        </div>
+    ) : null;
+
 
     return (
-        <main className="min-h-screen flex flex-col md:flex-row font-sans">
-            {/* Left Side: Form Section */}
-            <section className="w-full md:w-1/2 flex flex-col justify-center px-8 md:px-16 lg:px-24 py-12 bg-surface-dim relative overflow-hidden">
+        <main className="relative min-h-screen flex flex-col md:flex-row font-sans bg-white">
+            {successModal}
+            <section className="w-full md:w-1/2 flex flex-col justify-center px-8 md:px-16 lg:px-24 pt-12 pb-28 bg-white relative overflow-hidden">
                 {/* Subtle Background Glow */}
-                <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary-container/10 rounded-full blur-[100px]"></div>
+                <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary/5 rounded-full blur-[100px]"></div>
 
                 <div className="relative z-10 max-w-md w-full mx-auto">
-                    {/* Branding Anchor */}
-                        <Image src="/logos/logo-dine-horizontal-bg-black.svg" alt="DINE" width={110} height={30} priority />
-
-                    <div className="mb-8">
-                        <h1 className="text-3xl md:text-4xl font-display font-extrabold tracking-tight text-on-surface mb-3 leading-tight">
-                            Falta pouco para revolucionar sua operação!
-                        </h1>
-                        <p className="text-on-surface-variant leading-relaxed">
-                            Complete os detalhes finais para ativar sua conta e começar a otimizar o atendimento do seu estabelecimento hoje mesmo.
-                        </p>
-                        {isFetchingLead && (
-                            <p className="text-primary-container text-sm mt-3 animate-pulse flex items-center gap-2">
-                                <Loader2 className="h-4 w-4 animate-spin"/>
-                                Mapeando seus dados...
-                            </p>
-                        )}
+                    {/* Logo */}
+                    <div className="mb-10">
+                        <Image src="/logos/logo-dine-horizontal.svg" alt="DINE" width={110} height={30} priority className="opacity-90" />
                     </div>
 
-                    <form className="space-y-5" onSubmit={handleSubmit}>
-                        {/* Pre-filled Identity Group (Visual Validation) */}
-                        {(nomefantasia || email) && leadToken && (
-                            <div className="flex gap-4">
-                                {nomefantasia && (
-                                    <div className="flex-1">
-                                        <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1">Estabelecimento</label>
-                                        <div className="glass-input rounded-xl px-4 py-3 text-on-surface opacity-60 flex items-center justify-between">
-                                            <span className="truncate text-sm">{nomefantasia}</span>
-                                            <span className="material-symbols-outlined text-secondary text-sm flex-shrink-0 ml-2" style={{"fontVariationSettings":"'FILL' 1"}}>check_circle</span>
-                                        </div>
-                                    </div>
-                                )}
-                                {email && (
-                                    <div className="flex-1">
-                                        <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1">E-mail</label>
-                                        <div className="glass-input rounded-xl px-4 py-3 text-on-surface opacity-60 flex items-center justify-between overflow-hidden">
-                                            <span className="truncate text-sm">{email}</span>
-                                            <span className="material-symbols-outlined text-secondary text-sm flex-shrink-0 ml-2" style={{"fontVariationSettings":"'FILL' 1"}}>check_circle</span>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                    <div className="mb-8">
+                        <h2 className="text-3xl font-display font-extrabold tracking-tight text-neutral-900 mb-2">
+                            Criar Conta
+                        </h2>
+                        <p className="text-sm text-neutral-600 leading-relaxed">
+                            Cadastre-se e ganhe 15 dias de teste grátis.
+                        </p>
+                    </div>
 
-                        {/* Establishment Details */}
-                        <div className="space-y-4">
+                    {erro && (
+                        <div className="mb-6 p-4 rounded-xl bg-white border border-red-400 flex items-start gap-3">
+                            <WarningCircle size={20} weight="bold" className="text-neutral-800 flex-shrink-0 mt-0.5" />
+                            <p className="text-neutral-800 text-sm font-medium leading-relaxed">{erro}</p>
+                        </div>
+                    )}
+
+                    {isFetchingLead && (
+                        <div className="mb-6 p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-center gap-3">
+                            <Loader2 className="h-5 w-5 text-primary animate-spin"/>
+                            <p className="text-primary text-sm font-medium">
+                                Sincronizando seus dados...
+                            </p>
+                        </div>
+                    )}
+
+                    <form className="space-y-6" onSubmit={handleSubmit}>
+                        {/* Fields */}
+                        <div className="space-y-5">
                             <div>
-                                <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1" htmlFor="establishment">Nome do Estabelecimento</label>
+                                <label className="block text-xs font-medium text-neutral-600 mb-2 px-1" htmlFor="establishment">Nome completo</label>
                                 <input
-                                    className="w-full glass-input bg-surface-container-lowest focus:bg-surface-container-high border-outline-variant/15 focus:border-primary-container focus:ring-1 focus:ring-primary-container rounded-xl px-4 py-3 text-on-surface placeholder:text-on-surface-variant/40 transition-all outline-none"
+                                    className="w-full bg-neutral-50 focus:bg-white border border-neutral-200 focus:border-primary focus:ring-1 focus:ring-primary rounded-full px-5 py-3.5 text-neutral-900 placeholder:text-neutral-400 transition-all outline-none text-sm"
                                     id="establishment"
-                                    placeholder="Ex: Bistrô do Porto"
+                                    placeholder="Ex: Amélie Laurent"
                                     type="text"
                                     required
                                     value={nomefantasia}
@@ -243,11 +244,11 @@ function CadastroContent() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1" htmlFor="email">E-mail Profissional</label>
+                                <label className="block text-xs font-medium text-neutral-600 mb-2 px-1" htmlFor="email">Email</label>
                                 <input
-                                    className="w-full glass-input bg-surface-container-lowest focus:bg-surface-container-high border-outline-variant/15 focus:border-primary-container focus:ring-1 focus:ring-primary-container rounded-xl px-4 py-3 text-on-surface placeholder:text-on-surface-variant/40 transition-all outline-none"
+                                    className="w-full bg-neutral-50 focus:bg-white border border-neutral-200 focus:border-primary focus:ring-1 focus:ring-primary rounded-full px-5 py-3.5 text-neutral-900 placeholder:text-neutral-400 transition-all outline-none text-sm"
                                     id="email"
-                                    placeholder="nome@restaurante.com"
+                                    placeholder="amelielaurent7622@gmail.com"
                                     type="email"
                                     required
                                     value={email}
@@ -256,17 +257,14 @@ function CadastroContent() {
                                     autoComplete="email"
                                 />
                             </div>
-                        </div>
-
-                        {/* Security */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            
                             <div>
-                                <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1" htmlFor="password">Definir Senha</label>
+                                <label className="block text-xs font-medium text-neutral-600 mb-2 px-1" htmlFor="password">Senha</label>
                                 <div className="relative">
                                     <input
-                                        className="w-full glass-input bg-surface-container-lowest focus:bg-surface-container-high border-outline-variant/15 focus:border-primary-container focus:ring-1 focus:ring-primary-container rounded-xl px-4 py-3 text-on-surface placeholder:text-on-surface-variant/40 transition-all outline-none pr-11"
+                                        className="w-full bg-neutral-50 focus:bg-white border border-neutral-200 focus:border-primary focus:ring-1 focus:ring-primary rounded-full px-5 py-3.5 text-neutral-900 placeholder:text-neutral-400 transition-all outline-none pr-11 text-sm tracking-widest"
                                         id="password"
-                                        placeholder="••••••••"
+                                        placeholder="••••••••••••"
                                         type={showPassword ? 'text' : 'password'}
                                         required
                                         value={senha}
@@ -278,118 +276,59 @@ function CadastroContent() {
                                         type="button"
                                         tabIndex={-1}
                                         onClick={() => setShowPassword(!showPassword)}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant/60 hover:text-on-surface-variant transition-colors"
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-700 transition-colors"
                                     >
                                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                                     </button>
                                 </div>
-                            </div>
-                            <div>
-                                <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-2 px-1" htmlFor="confirm_password">Confirmar Senha</label>
-                                <input
-                                    className="w-full glass-input bg-surface-container-lowest focus:bg-surface-container-high border-outline-variant/15 focus:border-primary-container focus:ring-1 focus:ring-primary-container rounded-xl px-4 py-3 text-on-surface placeholder:text-on-surface-variant/40 transition-all outline-none"
-                                    id="confirm_password"
-                                    placeholder="••••••••"
-                                    type="password"
-                                    value={confirmarSenha}
-                                    onChange={(e) => setConfirmarSenha(e.target.value)}
-                                    disabled={isLoading}
-                                />
-                            </div>
-                        </div>
-
-                        {/* Canais de Consumo */}
-                        <div>
-                            <label className="block text-[10px] font-label uppercase tracking-widest text-on-surface-variant mb-3 px-1">
-                                Como seus clientes consomem? <span className="text-on-surface-variant/50">(marque 1 ou mais)</span>
-                            </label>
-                            <div className="flex flex-col gap-2">
-                                {/* Local */}
-                                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${operaLocal ? 'bg-primary-container/10 border-primary-container/40' : 'glass-input border-outline-variant/15 hover:border-outline-variant/30'}`}>
-                                    <div className="flex h-5 items-center mt-0.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={operaLocal}
-                                            onChange={(e) => setOperaLocal(e.target.checked)}
-                                            className="w-4 h-4 rounded text-primary-container focus:ring-primary-container border-outline-variant"
-                                        />
-                                    </div>
-                                    <div>
-                                        <span className="text-sm font-semibold text-on-surface">No local (Mesas / Comandas)</span>
-                                        <p className="text-xs text-on-surface-variant mt-0.5">Atendimento presencial focado em mesas e salão.</p>
-                                    </div>
-                                </label>
-
-                                {/* Hospedado */}
-                                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${operaHospedado ? 'bg-primary-container/10 border-primary-container/40' : 'glass-input border-outline-variant/15 hover:border-outline-variant/30'}`}>
-                                    <div className="flex h-5 items-center mt-0.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={operaHospedado}
-                                            onChange={(e) => setOperaHospedado(e.target.checked)}
-                                            className="w-4 h-4 rounded text-primary-container focus:ring-primary-container border-outline-variant"
-                                        />
-                                    </div>
-                                    <div>
-                                        <span className="text-sm font-semibold text-on-surface">Em quartos ou unidades</span>
-                                        <p className="text-xs text-on-surface-variant mt-0.5">Para hotéis, pousadas, hospitais ou camarotes privados.</p>
-                                    </div>
-                                </label>
-
-                                {/* Delivery */}
-                                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${operaDelivery ? 'bg-primary-container/10 border-primary-container/40' : 'glass-input border-outline-variant/15 hover:border-outline-variant/30'}`}>
-                                    <div className="flex h-5 items-center mt-0.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={operaDelivery}
-                                            onChange={(e) => setOperaDelivery(e.target.checked)}
-                                            className="w-4 h-4 rounded text-primary-container focus:ring-primary-container border-outline-variant"
-                                        />
-                                    </div>
-                                    <div>
-                                        <span className="text-sm font-semibold text-on-surface">Delivery ou retirada</span>
-                                        <p className="text-xs text-on-surface-variant mt-0.5">Operações de entrega remota ou retirada de balcão.</p>
-                                    </div>
-                                </label>
                             </div>
                         </div>
 
                         {/* Submit */}
                         <div className="pt-2">
                             <button
-                                className="w-full bg-primary-container hover:bg-inverse-primary text-on-primary-container font-bold py-4 rounded-xl signature-glow active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-4 rounded-full active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed text-sm shadow-md hover:shadow-lg"
                                 type="submit"
                                 disabled={isLoading}
                             >
-                                {isLoading
-                                    ? <Loader2 className="animate-spin w-5 h-5" />
-                                    : <>
-                                        Acessar Plataforma
-                                        <span className="material-symbols-outlined">arrow_forward</span>
-                                    </>
-                                }
+                                {isLoading ? <Loader2 className="animate-spin w-5 h-5" /> : 'Acessar Plataforma'}
                             </button>
                         </div>
 
-                        <p className="text-center text-xs text-on-surface-variant/60 pt-2 leading-relaxed">
-                            Ao clicar em acessar, você concorda com nossos{' '}
-                            <Link className="text-primary hover:underline" href="#">Termos de Serviço</Link>{' '}
-                            e{' '}
-                            <Link className="text-primary hover:underline" href="#">Política de Privacidade</Link>.
-                        </p>
+                        {/* Social Login */}
+                        {!leadToken && (
+                            <div className="grid grid-cols-2 gap-4 pt-2">
+                                <button type="button" onClick={() => handleOAuth('google')} className="flex items-center justify-center gap-2 py-3.5 px-4 bg-white rounded-full hover:bg-neutral-50 transition-all active:scale-95 border border-neutral-200 hover:border-neutral-300">
+                                    <IconeGoogle />
+                                    <span className="text-sm font-semibold text-neutral-700">Google</span>
+                                </button>
+                                <button type="button" onClick={() => handleOAuth('microsoft')} className="flex items-center justify-center gap-2 py-3.5 px-4 bg-white rounded-full hover:bg-neutral-50 transition-all active:scale-95 border border-neutral-200 hover:border-neutral-300">
+                                    <IconeMicrosoft />
+                                    <span className="text-sm font-semibold text-neutral-700">Microsoft</span>
+                                </button>
+                            </div>
+                        )}
 
-                        <div className="text-center">
-                            <Link href="/auth/login" className="text-sm text-on-surface-variant hover:text-on-surface transition-colors">
-                                Já possui conta?{' '}
-                                <span className="text-primary-container font-semibold hover:underline">Entrar</span>
+                        <div className="flex items-center justify-between pt-6">
+                            <Link href="/auth/login" className="text-xs text-neutral-600 hover:text-neutral-900 transition-colors">
+                                Já possui conta? <span className="text-primary font-semibold hover:underline">Entrar</span>
                             </Link>
+                            <button
+                                type="button"
+                                onClick={() => setTermosAbertos(true)}
+                                className="text-xs text-neutral-500 hover:text-primary transition-colors underline"
+                            >
+                                Termos e Privacidade
+                            </button>
                         </div>
                     </form>
                 </div>
             </section>
 
-            {/* Right Side: Testimonial & Visual */}
-            <section className="hidden md:flex md:w-1/2 relative bg-surface-container-lowest items-end justify-start overflow-hidden">
+            <TermosModal isOpen={termosAbertos} onClose={() => setTermosAbertos(false)} />
+
+            {/* Right Side: Visual Only */}
+            <section className="hidden md:flex md:w-1/2 relative bg-surface-container-lowest items-center justify-center overflow-hidden">
                 {/* Background Image */}
                 <div className="absolute inset-0 z-0">
                     <img
@@ -397,49 +336,8 @@ function CadastroContent() {
                         className="w-full h-full object-cover opacity-40 mix-blend-luminosity"
                         src="https://lh3.googleusercontent.com/aida-public/AB6AXuDUgjpnKW-1jG7P5bV8qFncKvy4hG93Bht0R0qZTZwf15Z8S16p6UQsneKMfn9IOumLuZBDF1b8gvwMZBEiQR5fcTQr4x1gHuDyGm1fthsQwgrPyZG8uN6Ve-hp5BLM4cl2OPHomN7fTNxTzs06NK01fy-mJDlpQIyVI2xdtJN_mOz6L5246WIL-UyzJ6GDddzzxLiDSe-dQVdHYvrtXsJCoh8N52bACaSsHRSlbXJwgwGOaOZxO6KCWJ5gfXWcpQ4wRkUHHE5a5FQH"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent opacity-90"></div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-background via-background/50 to-transparent opacity-90"></div>
                     <div className="absolute inset-0 bg-gradient-to-r from-background to-transparent opacity-40"></div>
-                </div>
-
-                {/* Content Overlay */}
-                <div className="relative z-10 p-16 w-full max-w-2xl">
-                    {/* Live Order Chip */}
-                    <div className="inline-flex items-center gap-3 bg-secondary-container/80 backdrop-blur-md px-4 py-2 rounded-full mb-8 border border-outline-variant/10">
-                        <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-primary-container"></span>
-                        </span>
-                        <span className="text-xs font-label uppercase tracking-widest text-secondary font-bold">1.240 Restaurantes Ativos</span>
-                    </div>
-
-                    <div className="space-y-6">
-                        <h2 className="text-4xl lg:text-5xl font-display font-extrabold tracking-tighter text-white leading-[1.1]">
-                            &ldquo;Mudou completamente o ritmo da nossa cozinha.&rdquo;
-                        </h2>
-                        <div className="flex items-center gap-6 py-8">
-                            <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-primary-container/30 flex-shrink-0">
-                                <img
-                                    alt="Chef Profile"
-                                    className="w-full h-full object-cover"
-                                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuDDw6wW0dXkynof8BKIU8EC8Wdrpz7hS0Ei0u7_FBdePCJUKImNXVCWhZYw7Ztjlkw07EkcNKDzIDjy3agvWLxJu6A9vZzRqazSBFMCU-eX6mB7hbbGHrL4jtoifQf2R5PEQNs6hhBrCa-Zlljk4LcjYHubA084l_xP6cvB2KsjrU94yAZBEiugaIKKTPBZ9Q5r5TESlZHkqsLU0dbVLdUFKPT1dmGHu_EbXYMuidxVAgOxB4jcdzINBw_x-BUdcgKJi-jxj2vZKkd"
-                                />
-                            </div>
-                            <div>
-                                <p className="text-white font-bold text-lg font-display">Marco Aurélio</p>
-                                <p className="text-on-surface-variant text-sm">Proprietário, Restaurante L&apos;Avenue</p>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-8 pt-8">
-                            <div>
-                                <p className="text-primary-container font-black text-3xl font-display">-35%</p>
-                                <p className="text-on-surface-variant text-xs uppercase tracking-widest mt-1 font-label">Tempo de Espera</p>
-                            </div>
-                            <div>
-                                <p className="text-primary-container font-black text-3xl font-display">+22%</p>
-                                <p className="text-on-surface-variant text-xs uppercase tracking-widest mt-1 font-label">Ticket Médio</p>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 {/* Geometric Texture */}
@@ -449,8 +347,8 @@ function CadastroContent() {
             </section>
 
             {/* Simple Footer */}
-            <footer className="absolute bottom-0 left-0 right-0 bg-transparent py-6 w-full z-20">
-                <div className="max-w-7xl mx-auto px-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <footer className="absolute bottom-0 left-0 right-0 bg-transparent py-6 w-full z-20 pointer-events-none">
+                <div className="max-w-7xl mx-auto px-8 flex flex-col md:flex-row justify-between items-center gap-4 pointer-events-auto">
                     <p className="text-[10px] font-label uppercase tracking-widest text-neutral-500">
                         © {new Date().getFullYear()} DINE Gestão Gastronômica. Culinary Kineticism.
                     </p>
@@ -467,8 +365,8 @@ function CadastroContent() {
 export default function CadastroRapidoPage() {
     return (
         <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center bg-surface-dim">
-                <Loader2 className="h-8 w-8 text-primary-container animate-spin" />
+            <div className="min-h-screen flex items-center justify-center bg-white">
+                <Loader2 className="h-8 w-8 text-primary animate-spin" />
             </div>
         }>
             <CadastroContent />

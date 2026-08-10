@@ -2,17 +2,21 @@
 
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
     UtensilsCrossed, Plus, Edit, Trash2, RefreshCw, Tag, Star, X, Play,
-    Search, ChevronLeft, ChevronRight, GripVertical, Pencil, MoreHorizontal, Upload, Eye
+    Search, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pencil, MoreHorizontal, Upload, Eye, Copy, Check
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface Categoria {
     id: string;
     nome: string;
+    destino?: 'BAR' | 'COZINHA' | 'SOBREMESAS';
+    cor?: string;
+    icone?: string;
+    ordem?: number;
 }
 
 interface Produto {
@@ -27,6 +31,7 @@ interface Produto {
     destaque: boolean;
     imagemUrl?: string;
     videoUrl?: string;
+    ingredientes?: string[];
     unidades?: number;
 }
 
@@ -51,6 +56,7 @@ function getCategoryIcon(nome: string): string {
 
 export default function ProdutosPage() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [produtos, setProdutos] = useState<Produto[]>([]);
     const [categorias, setCategorias] = useState<Categoria[]>([]);
     const [loading, setLoading] = useState(true);
@@ -68,6 +74,7 @@ export default function ProdutosPage() {
     const [searchProduto, setSearchProduto] = useState('');
     const [page, setPage] = useState(1);
     const [estabelecimentoId, setEstabelecimentoId] = useState<string>('');
+    const [estabelecimentoSlug, setEstabelecimentoSlug] = useState<string>('');
 
     // Abas — navegação com setas
     const [tabStart, setTabStart] = useState(0);
@@ -79,9 +86,12 @@ export default function ProdutosPage() {
 
     // Categorias modal
     const [buscaCategoria, setBuscaCategoria] = useState('');
-    const [categoriaForm, setCategoriaForm] = useState<{ nome: string; destino: 'BAR' | 'COZINHA' }>({ nome: '', destino: 'COZINHA' });
+    const [categoriaForm, setCategoriaForm] = useState<{ nome: string; destino: 'BAR' | 'COZINHA' | 'SOBREMESAS' }>({ nome: '', destino: 'COZINHA' });
     const [showNovaCategoriaNoProduto, setShowNovaCategoriaNoProduto] = useState(false);
-    const [novaCategoriaNoProduto, setNovaCategoriaNoProduto] = useState({ nome: '', destino: 'COZINHA' as 'BAR' | 'COZINHA' });
+    const [novaCategoriaNoProduto, setNovaCategoriaNoProduto] = useState({ nome: '', destino: 'COZINHA' as 'BAR' | 'COZINHA' | 'SOBREMESAS' });
+    const [categoriaEmEdicaoId, setCategoriaEmEdicaoId] = useState<string | null>(null);
+    const [categoriaEdicaoForm, setCategoriaEdicaoForm] = useState<{ nome: string; destino: 'BAR' | 'COZINHA' | 'SOBREMESAS'; cor: string }>({ nome: '', destino: 'COZINHA', cor: '#3b82f6' });
+    const [reordenandoCategoria, setReordenandoCategoria] = useState(false);
 
     // Estado para modo edição no modal
     const [editandoProduto, setEditandoProduto] = useState<Produto | null>(null);
@@ -91,13 +101,13 @@ export default function ProdutosPage() {
     const [produtoAdicionais, setProdutoAdicionais] = useState<Produto | null>(null);
     const [grupos, setGrupos] = useState<any[]>([]);
     const [loadingAdicionais, setLoadingAdicionais] = useState(false);
-    const [novoGrupo, setNovoGrupo] = useState({ nome: '', obrigatorio: false, maxSelecoes: 1 });
+    const [novoGrupo, setNovoGrupo] = useState({ nome: '', obrigatorio: false, minSelecoes: 0, maxSelecoes: 1 });
     const [novaOpcaoPorGrupo, setNovaOpcaoPorGrupo] = useState<Record<string, { nome: string; preco: string }>>({});
 
     // Produto form
     const [formData, setFormData] = useState({
         codigo: '', nome: '', descricao: '', preco: '',
-        precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: ''
+        precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '', ingredientes: ''
     });
     const [isUploading, setIsUploading] = useState(false);
 
@@ -114,6 +124,7 @@ export default function ProdutosPage() {
             destaque: produto.destaque,
             videoUrl: produto.videoUrl || '',
             imagemUrl: produto.imagemUrl || '',
+            ingredientes: (produto.ingredientes || []).join(', '),
         });
         setShowModal(true);
     };
@@ -140,7 +151,7 @@ export default function ProdutosPage() {
         if (res.ok) {
             const novo = await res.json();
             setGrupos(prev => [...prev, novo]);
-            setNovoGrupo({ nome: '', obrigatorio: false, maxSelecoes: 1 });
+            setNovoGrupo({ nome: '', obrigatorio: false, minSelecoes: 0, maxSelecoes: 1 });
             toast.success('Grupo criado!');
         }
     };
@@ -192,6 +203,13 @@ export default function ProdutosPage() {
 
     useEffect(() => { carregarDados(); }, []);
 
+    // Busca vinda do cabeçalho do painel (/admin/produtos?q=...)
+    useEffect(() => {
+        const q = searchParams.get('q');
+        if (q) setSearchProduto(q);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const carregarDados = async () => {
         try {
             const token = localStorage.getItem('token');
@@ -208,6 +226,13 @@ export default function ProdutosPage() {
 
             const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
             const headers = { 'Authorization': `Bearer ${token}` };
+
+            if (estabelecimentoIdFromJwt) {
+                fetch(`${apiUrl}/api/cardapio/estabelecimento/${estabelecimentoIdFromJwt}`)
+                    .then((r) => r.ok ? r.json() : null)
+                    .then((data) => { if (data?.slug) setEstabelecimentoSlug(data.slug); })
+                    .catch(() => {});
+            }
 
             const [catRes, prodRes] = await Promise.allSettled([
                 fetch(`${apiUrl}/api/categorias`, { headers }),
@@ -250,6 +275,7 @@ export default function ProdutosPage() {
         }
         
         let imagemUrl = formData.imagemUrl.trim() || undefined;
+        const ingredientes = formData.ingredientes.split(',').map(i => i.trim()).filter(Boolean);
 
         try {
             const token = localStorage.getItem('token');
@@ -269,6 +295,7 @@ export default function ProdutosPage() {
                 destaque: formData.destaque,
                 videoUrl,
                 imagemUrl,
+                ingredientes,
             };
 
             if (editandoProduto) {
@@ -301,7 +328,7 @@ export default function ProdutosPage() {
             
             setShowModal(false);
             setEditandoProduto(null);
-            setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '' });
+            setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '', ingredientes: '' });
         } catch (error) {
             console.error('Erro ao salvar produto:', error);
             toast.error('Erro ao salvar produto. Verifique sua conexão e tente novamente.');
@@ -374,6 +401,61 @@ export default function ProdutosPage() {
         }
     };
 
+    const iniciarEdicaoCategoria = (cat: Categoria) => {
+        setCategoriaEmEdicaoId(cat.id);
+        setCategoriaEdicaoForm({ nome: cat.nome, destino: cat.destino || 'COZINHA', cor: cat.cor || '#3b82f6' });
+    };
+
+    const salvarEdicaoCategoria = async (id: string) => {
+        if (!categoriaEdicaoForm.nome.trim()) { toast.error('Nome é obrigatório'); return; }
+        try {
+            const res = await fetch(`${apiUrl}/api/categorias/${id}`, {
+                method: 'PUT',
+                headers: authHeader(),
+                body: JSON.stringify({
+                    nome: categoriaEdicaoForm.nome.trim(),
+                    destino: categoriaEdicaoForm.destino,
+                    cor: categoriaEdicaoForm.cor,
+                }),
+            });
+            if (!res.ok) throw new Error();
+            const atualizada = await res.json();
+            setCategorias(prev => prev.map(c => c.id === id ? { ...c, ...atualizada } : c));
+            setCategoriaEmEdicaoId(null);
+            toast.success('Categoria atualizada!');
+        } catch {
+            toast.error('Erro ao atualizar categoria');
+        }
+    };
+
+    const moverCategoria = async (id: string, direcao: 'up' | 'down') => {
+        const ordenadas = [...categorias].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+        const idx = ordenadas.findIndex(c => c.id === id);
+        const alvo = direcao === 'up' ? idx - 1 : idx + 1;
+        if (idx === -1 || alvo < 0 || alvo >= ordenadas.length) return;
+
+        [ordenadas[idx], ordenadas[alvo]] = [ordenadas[alvo], ordenadas[idx]];
+        const payload = ordenadas.map((c, i) => ({ id: c.id, ordem: i }));
+
+        setReordenandoCategoria(true);
+        try {
+            const res = await fetch(`${apiUrl}/api/categorias/reordenar`, {
+                method: 'POST',
+                headers: authHeader(),
+                body: JSON.stringify({ categorias: payload }),
+            });
+            if (!res.ok) throw new Error();
+            setCategorias(prev => prev.map(c => {
+                const nova = payload.find(p => p.id === c.id);
+                return nova ? { ...c, ordem: nova.ordem } : c;
+            }));
+        } catch {
+            toast.error('Erro ao reordenar categorias');
+        } finally {
+            setReordenandoCategoria(false);
+        }
+    };
+
     const deletarCategoria = async (id: string) => {
         const emUso = produtos.filter(p => p.categoria.id === id);
         if (emUso.length > 0) {
@@ -395,21 +477,86 @@ export default function ProdutosPage() {
         }
     };
 
-    const toggleDisponivel = (id: string) => {
+    const toggleDisponivel = async (id: string) => {
+        const anterior = produtos.find(p => p.id === id)?.disponivel;
         setProdutos(prev => prev.map(p => p.id === id ? { ...p, disponivel: !p.disponivel } : p));
-        toast.success('Status atualizado!');
+        try {
+            const res = await fetch(`${apiUrl}/api/produtos/${id}/disponibilidade`, {
+                method: 'PATCH',
+                headers: authHeader(),
+            });
+            if (!res.ok) throw new Error();
+            const atualizado = await res.json();
+            toast.success(atualizado.disponivel ? 'Produto disponível!' : 'Produto marcado como esgotado');
+        } catch {
+            setProdutos(prev => prev.map(p => p.id === id ? { ...p, disponivel: anterior ?? p.disponivel } : p));
+            toast.error('Erro ao atualizar disponibilidade');
+        }
     };
 
-    const toggleDestaque = (id: string) => {
-        setProdutos(prev => prev.map(p => p.id === id ? { ...p, destaque: !p.destaque } : p));
+    const toggleDestaque = async (id: string) => {
+        const produto = produtos.find(p => p.id === id);
+        if (!produto) return;
+        const novoValor = !produto.destaque;
+        setProdutos(prev => prev.map(p => p.id === id ? { ...p, destaque: novoValor } : p));
+        try {
+            const res = await fetch(`${apiUrl}/api/produtos/${id}`, {
+                method: 'PUT',
+                headers: authHeader(),
+                body: JSON.stringify({ destaque: novoValor }),
+            });
+            if (!res.ok) throw new Error();
+        } catch {
+            setProdutos(prev => prev.map(p => p.id === id ? { ...p, destaque: !novoValor } : p));
+            toast.error('Erro ao atualizar destaque');
+        }
     };
 
-    const confirmarExclusao = () => {
+    const duplicarProduto = async (produto: Produto) => {
+        try {
+            const payload = {
+                categoriaId: produto.categoria.id,
+                codigo: produto.codigo ? `${produto.codigo}-COPIA` : undefined,
+                nome: `${produto.nome} (cópia)`,
+                descricao: produto.descricao,
+                preco: produto.preco,
+                precoPromocional: produto.precoPromocional,
+                imagemUrl: produto.imagemUrl || undefined,
+                videoUrl: produto.videoUrl || undefined,
+                ingredientes: produto.ingredientes || [],
+                disponivel: false,
+                destaque: false,
+            };
+            const res = await fetch(`${apiUrl}/api/produtos`, {
+                method: 'POST',
+                headers: authHeader(),
+                body: JSON.stringify(payload),
+            });
+            if (!res.ok) throw new Error();
+            const novo = await res.json();
+            setProdutos(prev => [...prev, novo]);
+            toast.success('Produto duplicado! Está marcado como esgotado até você revisar.');
+        } catch {
+            toast.error('Erro ao duplicar produto');
+        }
+    };
+
+    const confirmarExclusao = async () => {
         if (!produtoToDelete) return;
-        setProdutos(prev => prev.filter(p => p.id !== produtoToDelete.id));
-        toast.success('Produto excluído!');
-        setShowDeleteModal(false);
-        setProdutoToDelete(null);
+        try {
+            const res = await fetch(`${apiUrl}/api/produtos/${produtoToDelete.id}`, {
+                method: 'DELETE',
+                headers: authHeader(),
+            });
+            if (!res.ok) throw new Error();
+            setProdutos(prev => prev.filter(p => p.id !== produtoToDelete.id));
+            toast.success('Produto excluído!');
+        } catch {
+            toast.error('Erro ao excluir produto');
+        } finally {
+            setShowDeleteModal(false);
+            setProdutoToDelete(null);
+        }
     };
 
     // Produtos filtrados + busca
@@ -426,8 +573,9 @@ export default function ProdutosPage() {
 
     // Categorias do modal filtradas por busca
     const categoriasFiltradas = useMemo(() => {
-        if (!buscaCategoria.trim()) return categorias;
-        return categorias.filter(c => c.nome.toLowerCase().includes(buscaCategoria.toLowerCase()));
+        const ordenadas = [...categorias].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+        if (!buscaCategoria.trim()) return ordenadas;
+        return ordenadas.filter(c => c.nome.toLowerCase().includes(buscaCategoria.toLowerCase()));
     }, [categorias, buscaCategoria]);
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -490,7 +638,7 @@ export default function ProdutosPage() {
             <div className="flex items-start justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                        <UtensilsCrossed className="w-7 h-7 text-[#FF5C01]" />
+                        <UtensilsCrossed className="w-7 h-7 text-[#e9463c]" />
                         Gestão de Produtos
                     </h1>
                     <p className="text-gray-500 text-sm mt-0.5">Gerencie seu cardápio e categorias de forma eficiente</p>
@@ -504,7 +652,7 @@ export default function ProdutosPage() {
                                 setSearchExpanded(v => !v);
                                 if (!searchExpanded) setTimeout(() => searchInputRef.current?.focus(), 50);
                             }}
-                            className={`p-2 rounded-xl transition-colors ${searchExpanded ? 'text-[#FF5C01]' : 'text-gray-400 hover:text-gray-600'
+                            className={`p-2 rounded-xl transition-colors ${searchExpanded ? 'text-[#e9463c]' : 'text-gray-400 hover:text-gray-600'
                                 }`}
                             title="Buscar produto"
                         >
@@ -519,7 +667,7 @@ export default function ProdutosPage() {
                                 value={searchProduto}
                                 onChange={e => { setSearchProduto(e.target.value); setPage(1); }}
                                 onKeyDown={e => e.key === 'Escape' && setSearchExpanded(false)}
-                                className="w-full pl-2 pr-3 py-1.5 bg-gray-100 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#FF5C01]/30"
+                                className="w-full pl-2 pr-3 py-1.5 bg-gray-100 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/30"
                             />
                         </div>
                     </div>
@@ -541,8 +689,8 @@ export default function ProdutosPage() {
 
                     {/* Novo Produto */}
                     <button
-                        onClick={() => { setEditandoProduto(null); setShowNovaCategoriaNoProduto(false); setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '' }); setShowModal(true); }}
-                        className="ml-2 flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] transition-colors shadow-sm text-sm"
+                        onClick={() => { setEditandoProduto(null); setShowNovaCategoriaNoProduto(false); setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '', ingredientes: '' }); setShowModal(true); }}
+                        className="ml-2 flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] transition-colors shadow-sm text-sm"
                     >
                         <Plus className="w-4 h-4" />
                         Novo Produto
@@ -562,7 +710,7 @@ export default function ProdutosPage() {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between">
                     <div>
                         <p className="text-gray-500 text-sm">Categorias</p>
-                        <p className="text-3xl font-bold mt-1 text-[#FF5C01]">{categorias.length}</p>
+                        <p className="text-3xl font-bold mt-1 text-[#e9463c]">{categorias.length}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
                         {/* Adicionar categoria */}
@@ -571,7 +719,7 @@ export default function ProdutosPage() {
                                 setShowCategoriaModal(true);
                                 setTimeout(() => document.querySelector<HTMLInputElement>('[placeholder="Ex: Sobremesas, Bebidas..."]')?.focus(), 100);
                             }}
-                            className="flex items-center gap-1 text-xs font-medium text-[#FF5C01] hover:text-[#e05101] transition-colors"
+                            className="flex items-center gap-1 text-xs font-medium text-[#e9463c] hover:text-[#d42e24] transition-colors"
                         >
                             <Plus className="w-3.5 h-3.5" />
                             Adicionar
@@ -595,15 +743,15 @@ export default function ProdutosPage() {
 
                 {/* Visualizar Cardápio */}
                 <Link
-                    href={estabelecimentoId ? `/cardapio?id=${estabelecimentoId}` : '/cardapio'}
+                    href={estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '#'}
                     target="_blank"
-                    className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between group hover:border-[#FF5C01]/30 hover:shadow-md transition-all"
+                    className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between group hover:border-[#e9463c]/30 hover:shadow-md transition-all"
                 >
                     <div>
                         <p className="text-gray-500 text-sm">Visualizar Cardápio</p>
-                        <p className="text-sm font-medium text-[#FF5C01] mt-1 group-hover:underline">Ver preview →</p>
+                        <p className="text-sm font-medium text-[#e9463c] mt-1 group-hover:underline">Ver preview →</p>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#FF5C01]/10 text-[#FF5C01] group-hover:bg-[#FF5C01]/20 transition-colors">
+                    <div className="p-2.5 rounded-xl bg-[#e9463c]/10 text-[#e9463c] group-hover:bg-[#e9463c]/20 transition-colors">
                         <Eye className="w-5 h-5" />
                     </div>
                 </Link>
@@ -628,7 +776,7 @@ export default function ProdutosPage() {
                             <button
                                 onClick={() => { setFilter('todos'); setPage(1); }}
                                 className={`px-4 py-2 rounded-xl font-medium text-sm transition-colors whitespace-nowrap shrink-0 ${filter === 'todos'
-                                    ? 'bg-[#FF5C01] text-white shadow-sm'
+                                    ? 'bg-[#e9463c] text-white shadow-sm'
                                     : 'text-gray-600 hover:bg-gray-100'
                                     }`}
                             >
@@ -641,7 +789,7 @@ export default function ProdutosPage() {
                                 key={cat.id}
                                 onClick={() => { setFilter(cat.id); setPage(1); }}
                                 className={`px-4 py-2 rounded-xl font-medium text-sm transition-colors whitespace-nowrap shrink-0 ${filter === cat.id
-                                    ? 'bg-[#FF5C01] text-white shadow-sm'
+                                    ? 'bg-[#e9463c] text-white shadow-sm'
                                     : 'text-gray-600 hover:bg-gray-100'
                                     }`}
                             >
@@ -675,8 +823,8 @@ export default function ProdutosPage() {
             {
                 produtosFiltrados.length > 0 && (
                     <p className="text-sm text-gray-500 text-right -mt-2">
-                        Exibindo <span className="text-[#FF5C01] font-semibold">{produtosFiltrados.length}</span> resultado(s)
-                        {categoriaAtiva && <> em <span className="text-[#FF5C01] font-semibold">{categoriaAtiva.nome}</span></>}
+                        Exibindo <span className="text-[#e9463c] font-semibold">{produtosFiltrados.length}</span> resultado(s)
+                        {categoriaAtiva && <> em <span className="text-[#e9463c] font-semibold">{categoriaAtiva.nome}</span></>}
                     </p>
                 )
             }
@@ -687,10 +835,10 @@ export default function ProdutosPage() {
                 {/* Card "Novo Prato" */}
                 <button
                     onClick={() => setShowModal(true)}
-                    className="rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 hover:bg-orange-50 hover:border-[#FF5C01]/40 flex flex-col items-center justify-center min-h-[260px] p-6 transition-all group"
+                    className="rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 hover:bg-orange-50 hover:border-[#e9463c]/40 flex flex-col items-center justify-center min-h-[260px] p-6 transition-all group"
                 >
-                    <div className="w-12 h-12 rounded-full bg-[#FF5C01]/10 flex items-center justify-center mb-3 group-hover:bg-[#FF5C01]/20 transition-colors">
-                        <Plus className="w-6 h-6 text-[#FF5C01]" />
+                    <div className="w-12 h-12 rounded-full bg-[#e9463c]/10 flex items-center justify-center mb-3 group-hover:bg-[#e9463c]/20 transition-colors">
+                        <Plus className="w-6 h-6 text-[#e9463c]" />
                     </div>
                     <span className="font-semibold text-gray-700 text-sm">Novo Prato</span>
                     <span className="text-xs text-gray-400 mt-1 text-center">Adicione um novo item a esta categoria</span>
@@ -715,7 +863,7 @@ export default function ProdutosPage() {
                                 onClick={() => setProdutoParaVideo(produto)}
                                 className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity"
                             >
-                                <span className="w-10 h-10 rounded-full bg-[#FF5C01] flex items-center justify-center shadow">
+                                <span className="w-10 h-10 rounded-full bg-[#e9463c] flex items-center justify-center shadow">
                                     <Play className="w-5 h-5 text-white fill-white ml-0.5" />
                                 </span>
                             </button>
@@ -727,7 +875,7 @@ export default function ProdutosPage() {
                                 <Star className="w-3.5 h-3.5" fill={produto.destaque ? '#EAB308' : 'none'} />
                             </button>
                             {produto.destaque && (
-                                <span className="absolute top-2 left-2 bg-[#FF5C01] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                <span className="absolute top-2 left-2 bg-[#e9463c] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                                     Destaque
                                 </span>
                             )}
@@ -744,7 +892,7 @@ export default function ProdutosPage() {
 
                             {/* Preço */}
                             <div className="flex items-center gap-2 flex-wrap">
-                                <p className="text-[#FF5C01] font-bold text-base">
+                                <p className="text-[#e9463c] font-bold text-base">
                                     R$ {Number(produto.precoPromocional ?? produto.preco).toFixed(2).replace('.', ',')}
                                 </p>
                                 {produto.precoPromocional && produto.precoPromocional < produto.preco && (
@@ -759,17 +907,22 @@ export default function ProdutosPage() {
                                 )}
                             </div>
 
-                            <p className="text-gray-400 text-xs mt-0.5">
+                            <button
+                                type="button"
+                                onClick={() => toggleDisponivel(produto.id)}
+                                title={produto.disponivel ? 'Clique para marcar como esgotado' : 'Clique para marcar como disponível'}
+                                className="text-left text-xs mt-0.5 w-fit"
+                            >
                                 {produto.disponivel
-                                    ? `${produto.unidades ?? '—'} Unidades Disponíveis`
-                                    : <span className="text-red-500 font-medium">Esgotado</span>
+                                    ? <span className="text-gray-400 hover:text-gray-600">{produto.unidades ?? '—'} Unidades Disponíveis</span>
+                                    : <span className="text-red-500 font-medium hover:text-red-600">Esgotado</span>
                                 }
-                            </p>
+                            </button>
 
                             <div className="mt-auto pt-3 border-t border-gray-100 flex items-center justify-between">
                                 <button
                                     onClick={() => setProdutoDetalhes(produto)}
-                                    className="text-xs font-medium text-[#FF5C01] hover:underline"
+                                    className="text-xs font-medium text-[#e9463c] hover:underline"
                                 >
                                     Visualizar Detalhes
                                 </button>
@@ -782,6 +935,13 @@ export default function ProdutosPage() {
                                         <Plus className="w-3.5 h-3.5" />
                                     </button>
                                     <button
+                                        onClick={() => duplicarProduto(produto)}
+                                        className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+                                        title="Duplicar produto"
+                                    >
+                                        <Copy className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
                                         onClick={() => abrirEdicao(produto)}
                                         className="p-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                                         title="Editar produto"
@@ -791,6 +951,7 @@ export default function ProdutosPage() {
                                     <button
                                         onClick={() => { setProdutoToDelete(produto); setShowDeleteModal(true); }}
                                         className="p-1 rounded text-gray-400 hover:text-red-500 hover:bg-red-50"
+                                        title="Excluir produto"
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -827,7 +988,7 @@ export default function ProdutosPage() {
                                 key={n}
                                 onClick={() => setPage(n)}
                                 className={`w-9 h-9 rounded-full text-sm font-semibold transition-colors ${n === page
-                                    ? 'bg-[#FF5C01] text-white shadow-sm'
+                                    ? 'bg-[#e9463c] text-white shadow-sm'
                                     : 'border border-gray-200 text-gray-600 hover:bg-gray-100'
                                     }`}
                             >
@@ -867,7 +1028,7 @@ export default function ProdutosPage() {
                                 </button>
                                 {/* Badge destaque */}
                                 {produtoDetalhes.destaque && (
-                                    <span className="absolute top-3 left-3 bg-[#FF5C01] text-white text-xs font-bold px-2.5 py-1 rounded-full">
+                                    <span className="absolute top-3 left-3 bg-[#e9463c] text-white text-xs font-bold px-2.5 py-1 rounded-full">
                                         ⭐ Destaque
                                     </span>
                                 )}
@@ -882,7 +1043,7 @@ export default function ProdutosPage() {
                             {/* Conteúdo */}
                             <div className="flex-1 overflow-y-auto p-6 space-y-4">
                                 {/* Categoria */}
-                                <span className="inline-block text-xs font-semibold text-[#FF5C01] bg-[#FF5C01]/10 px-3 py-1 rounded-full">
+                                <span className="inline-block text-xs font-semibold text-[#e9463c] bg-[#e9463c]/10 px-3 py-1 rounded-full">
                                     {produtoDetalhes.categoria.nome}
                                 </span>
 
@@ -900,7 +1061,7 @@ export default function ProdutosPage() {
                                         <p className="text-xs text-gray-400 mb-0.5">Preço</p>
                                         {produtoDetalhes.precoPromocional && produtoDetalhes.precoPromocional < produtoDetalhes.preco ? (
                                             <div className="flex items-center gap-2">
-                                                <p className="text-2xl font-bold text-[#FF5C01]">
+                                                <p className="text-2xl font-bold text-[#e9463c]">
                                                     R$ {Number(produtoDetalhes.precoPromocional).toFixed(2).replace('.', ',')}
                                                 </p>
                                                 <p className="text-sm text-gray-300 line-through">
@@ -908,7 +1069,7 @@ export default function ProdutosPage() {
                                                 </p>
                                             </div>
                                         ) : (
-                                            <p className="text-2xl font-bold text-[#FF5C01]">
+                                            <p className="text-2xl font-bold text-[#e9463c]">
                                                 R$ {Number(produtoDetalhes.preco).toFixed(2).replace('.', ',')}
                                             </p>
                                         )}
@@ -959,7 +1120,7 @@ export default function ProdutosPage() {
                                         setProdutoParaVideo(produtoDetalhes);
                                         setProdutoDetalhes(null);
                                     }}
-                                    className="px-4 py-2.5 rounded-xl bg-[#FF5C01] text-white font-medium hover:bg-[#e05101] transition-colors flex items-center justify-center gap-2"
+                                    className="px-4 py-2.5 rounded-xl bg-[#e9463c] text-white font-medium hover:bg-[#d42e24] transition-colors flex items-center justify-center gap-2"
                                 >
                                     <Play className="w-4 h-4 fill-white" /> Ver Vídeo
                                 </button>
@@ -1011,7 +1172,7 @@ export default function ProdutosPage() {
 
                         <div className="overflow-y-auto flex-1 p-5 space-y-6">
                             {loadingAdicionais ? (
-                                <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-[#FF5C01] border-t-transparent rounded-full animate-spin" /></div>
+                                <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-[#e9463c] border-t-transparent rounded-full animate-spin" /></div>
                             ) : (
                                 <>
                                     {grupos.length === 0 && (
@@ -1023,7 +1184,9 @@ export default function ProdutosPage() {
                                                 <div className="flex items-center gap-2">
                                                     <span className="font-semibold text-gray-800">{grupo.nome}</span>
                                                     {grupo.obrigatorio && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">Obrigatório</span>}
-                                                    <span className="text-xs text-gray-400">Até {grupo.maxSelecoes}</span>
+                                                    <span className="text-xs text-gray-400">
+                                                        {grupo.minSelecoes ? `${grupo.minSelecoes}–${grupo.maxSelecoes}` : `Até ${grupo.maxSelecoes}`}
+                                                    </span>
                                                 </div>
                                                 <button onClick={() => deletarGrupo(grupo.id)} className="text-red-400 hover:text-red-600 p-1">
                                                     <Trash2 className="w-4 h-4" />
@@ -1035,7 +1198,7 @@ export default function ProdutosPage() {
                                                         <span className="text-sm text-gray-800">{opcao.nome}</span>
                                                         <div className="flex items-center gap-3">
                                                             {Number(opcao.preco) > 0 && (
-                                                                <span className="text-sm font-medium text-[#FF5C01]">+R${Number(opcao.preco).toFixed(2)}</span>
+                                                                <span className="text-sm font-medium text-[#e9463c]">+R${Number(opcao.preco).toFixed(2)}</span>
                                                             )}
                                                             <button onClick={() => deletarOpcao(grupo.id, opcao.id)} className="text-gray-300 hover:text-red-500">
                                                                 <X className="w-4 h-4" />
@@ -1048,16 +1211,16 @@ export default function ProdutosPage() {
                                                         value={novaOpcaoPorGrupo[grupo.id]?.nome ?? ''}
                                                         onChange={e => setNovaOpcaoPorGrupo(p => ({ ...p, [grupo.id]: { ...p[grupo.id], nome: e.target.value } }))}
                                                         placeholder="Nome da opção"
-                                                        className="flex-1 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                                        className="flex-1 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                                     />
                                                     <input
                                                         type="number" min="0" step="0.01"
                                                         value={novaOpcaoPorGrupo[grupo.id]?.preco ?? ''}
                                                         onChange={e => setNovaOpcaoPorGrupo(p => ({ ...p, [grupo.id]: { ...p[grupo.id], preco: e.target.value } }))}
                                                         placeholder="R$ 0,00"
-                                                        className="w-24 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                                        className="w-24 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                                     />
-                                                    <button onClick={() => salvarOpcao(grupo.id)} className="px-3 py-2 bg-[#FF5C01] text-white rounded-lg text-sm font-medium hover:bg-[#e05101]">
+                                                    <button onClick={() => salvarOpcao(grupo.id)} className="px-3 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-medium hover:bg-[#d42e24]">
                                                         +
                                                     </button>
                                                 </div>
@@ -1076,27 +1239,35 @@ export default function ProdutosPage() {
                                     value={novoGrupo.nome}
                                     onChange={e => setNovoGrupo(p => ({ ...p, nome: e.target.value }))}
                                     placeholder="Ex: Ponto da carne, Adicional..."
-                                    className="flex-1 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                    className="flex-1 text-sm px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
+                                />
+                                <input
+                                    type="number" min="0" max="10"
+                                    value={novoGrupo.minSelecoes}
+                                    onChange={e => setNovoGrupo(p => ({ ...p, minSelecoes: parseInt(e.target.value) || 0 }))}
+                                    title="Mín. seleções"
+                                    className="w-16 text-sm px-3 py-2 border border-gray-200 rounded-lg text-center focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                 />
                                 <input
                                     type="number" min="1" max="10"
                                     value={novoGrupo.maxSelecoes}
                                     onChange={e => setNovoGrupo(p => ({ ...p, maxSelecoes: parseInt(e.target.value) || 1 }))}
                                     title="Máx. seleções"
-                                    className="w-16 text-sm px-3 py-2 border border-gray-200 rounded-lg text-center focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                    className="w-16 text-sm px-3 py-2 border border-gray-200 rounded-lg text-center focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                 />
                             </div>
+                            <p className="text-[11px] text-gray-400 -mt-1.5">Mín. / máx. de opções que o cliente pode escolher neste grupo</p>
                             <div className="flex items-center justify-between">
                                 <label className="flex items-center gap-2 cursor-pointer">
                                     <input
                                         type="checkbox"
                                         checked={novoGrupo.obrigatorio}
                                         onChange={e => setNovoGrupo(p => ({ ...p, obrigatorio: e.target.checked }))}
-                                        className="w-4 h-4 accent-[#FF5C01]"
+                                        className="w-4 h-4 accent-[#e9463c]"
                                     />
                                     <span className="text-sm text-gray-700">Obrigatório</span>
                                 </label>
-                                <button onClick={salvarGrupo} className="px-4 py-2 bg-[#FF5C01] text-white rounded-lg text-sm font-bold hover:bg-[#e05101] transition-colors">
+                                <button onClick={salvarGrupo} className="px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-bold hover:bg-[#d42e24] transition-colors">
                                     Criar grupo
                                 </button>
                             </div>
@@ -1155,7 +1326,7 @@ export default function ProdutosPage() {
                                         placeholder="Buscar categoria..."
                                         value={buscaCategoria}
                                         onChange={e => setBuscaCategoria(e.target.value)}
-                                        className="w-full pl-9 pr-4 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#FF5C01]/30 transition-all"
+                                        className="w-full pl-9 pr-4 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/30 transition-all"
                                     />
                                 </div>
                             </div>
@@ -1170,19 +1341,20 @@ export default function ProdutosPage() {
                                         value={categoriaForm.nome}
                                         onChange={e => setCategoriaForm(prev => ({ ...prev, nome: e.target.value }))}
                                         placeholder="Ex: Sobremesas, Bebidas..."
-                                        className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                        className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                     />
                                     <select
                                         value={categoriaForm.destino}
-                                        onChange={e => setCategoriaForm(prev => ({ ...prev, destino: e.target.value as 'BAR' | 'COZINHA' }))}
-                                        className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 bg-white"
+                                        onChange={e => setCategoriaForm(prev => ({ ...prev, destino: e.target.value as 'BAR' | 'COZINHA' | 'SOBREMESAS' }))}
+                                        className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 bg-white"
                                     >
                                         <option value="COZINHA">Cozinha</option>
                                         <option value="BAR">Bar</option>
+                                        <option value="SOBREMESAS">Sobremesas</option>
                                     </select>
                                     <button
                                         type="submit"
-                                        className="w-10 h-10 rounded-full bg-[#FF5C01] text-white flex items-center justify-center hover:bg-[#e05101] transition-colors shadow-sm shrink-0"
+                                        className="w-10 h-10 rounded-full bg-[#e9463c] text-white flex items-center justify-center hover:bg-[#d42e24] transition-colors shadow-sm shrink-0"
                                     >
                                         <Plus className="w-5 h-5" />
                                     </button>
@@ -1201,49 +1373,117 @@ export default function ProdutosPage() {
                                 {categoriasFiltradas.length === 0 ? (
                                     <p className="text-gray-400 text-sm italic py-4 text-center">Nenhuma categoria encontrada.</p>
                                 ) : (
-                                    categoriasFiltradas.map(cat => (
+                                    categoriasFiltradas.map((cat, idx) => (
                                         <div
                                             key={cat.id}
-                                            className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50 transition-colors group"
+                                            className="rounded-xl hover:bg-gray-50 transition-colors group"
                                         >
-                                            {/* Drag handle */}
-                                            <GripVertical className="w-4 h-4 text-gray-300 shrink-0 cursor-grab" />
-                                            {/* Ícone */}
-                                            <div className="w-9 h-9 rounded-xl bg-[#FF5C01]/10 flex items-center justify-center text-lg shrink-0">
-                                                {getCategoryIcon(cat.nome)}
-                                            </div>
-                                            {/* Nome */}
-                                            <p className="flex-1 font-medium text-gray-900 text-sm truncate">{cat.nome}</p>
-                                            {/* Ações */}
-                                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                                <button className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100">
-                                                    <Pencil className="w-3.5 h-3.5" />
-                                                </button>
-                                                <button
-                                                    onClick={() => deletarCategoria(cat.id)}
-                                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
-                                            </div>
+                                            {categoriaEmEdicaoId === cat.id ? (
+                                                <div className="p-3 space-y-2 bg-gray-50 rounded-xl">
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="text"
+                                                            value={categoriaEdicaoForm.nome}
+                                                            onChange={e => setCategoriaEdicaoForm(prev => ({ ...prev, nome: e.target.value }))}
+                                                            className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30"
+                                                            placeholder="Nome da categoria"
+                                                        />
+                                                        <input
+                                                            type="color"
+                                                            value={categoriaEdicaoForm.cor}
+                                                            onChange={e => setCategoriaEdicaoForm(prev => ({ ...prev, cor: e.target.value }))}
+                                                            className="w-10 h-9 rounded-lg border border-gray-200 cursor-pointer shrink-0"
+                                                            title="Cor da categoria"
+                                                        />
+                                                        <select
+                                                            value={categoriaEdicaoForm.destino}
+                                                            onChange={e => setCategoriaEdicaoForm(prev => ({ ...prev, destino: e.target.value as 'BAR' | 'COZINHA' | 'SOBREMESAS' }))}
+                                                            className="px-2 py-2 border border-gray-200 rounded-lg text-sm outline-none bg-white shrink-0"
+                                                        >
+                                                            <option value="COZINHA">Cozinha</option>
+                                                            <option value="BAR">Bar</option>
+                                                            <option value="SOBREMESAS">Sobremesas</option>
+                                                        </select>
+                                                    </div>
+                                                    <div className="flex justify-end gap-2">
+                                                        <button
+                                                            onClick={() => setCategoriaEmEdicaoId(null)}
+                                                            className="px-3 py-1.5 text-xs font-medium text-gray-600 rounded-lg hover:bg-gray-200"
+                                                        >
+                                                            Cancelar
+                                                        </button>
+                                                        <button
+                                                            onClick={() => salvarEdicaoCategoria(cat.id)}
+                                                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#e9463c] rounded-lg hover:bg-[#d42e24] flex items-center gap-1"
+                                                        >
+                                                            <Check className="w-3.5 h-3.5" /> Salvar
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center gap-3 px-3 py-3">
+                                                    {/* Reordenar */}
+                                                    <div className="flex flex-col shrink-0">
+                                                        <button
+                                                            onClick={() => moverCategoria(cat.id, 'up')}
+                                                            disabled={idx === 0 || reordenandoCategoria}
+                                                            className="text-gray-300 hover:text-gray-600 disabled:opacity-20 disabled:cursor-not-allowed"
+                                                            title="Mover para cima"
+                                                        >
+                                                            <ChevronUp className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => moverCategoria(cat.id, 'down')}
+                                                            disabled={idx === categoriasFiltradas.length - 1 || reordenandoCategoria}
+                                                            className="text-gray-300 hover:text-gray-600 disabled:opacity-20 disabled:cursor-not-allowed"
+                                                            title="Mover para baixo"
+                                                        >
+                                                            <ChevronDown className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                    {/* Ícone */}
+                                                    <div
+                                                        className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                                                        style={{ backgroundColor: cat.cor ? `${cat.cor}1A` : 'rgba(255,92,1,0.1)' }}
+                                                    >
+                                                        {getCategoryIcon(cat.nome)}
+                                                    </div>
+                                                    {/* Nome */}
+                                                    <div className="flex-1 min-w-0 flex items-center gap-2">
+                                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.cor || '#e9463c' }} />
+                                                        <p className="font-medium text-gray-900 text-sm truncate">{cat.nome}</p>
+                                                        <span className="text-[10px] text-gray-400 uppercase tracking-wide shrink-0">{cat.destino === 'BAR' ? 'Bar' : 'Cozinha'}</span>
+                                                    </div>
+                                                    {/* Ações */}
+                                                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                                        <button
+                                                            onClick={() => iniciarEdicaoCategoria(cat)}
+                                                            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                                        >
+                                                            <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => deletarCategoria(cat.id)}
+                                                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                     ))
                                 )}
                             </div>
 
                             {/* Footer */}
-                            <div className="p-6 pt-4 border-t border-gray-100 flex items-center justify-end gap-3">
+                            <div className="p-6 pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
+                                <p className="text-xs text-gray-400">Alterações são salvas automaticamente</p>
                                 <button
                                     onClick={() => setShowCategoriaModal(false)}
-                                    className="px-6 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                                    className="px-6 py-2.5 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] transition-colors shadow-sm"
                                 >
-                                    Cancelar
-                                </button>
-                                <button
-                                    onClick={() => { toast.success('Categorias salvas!'); setShowCategoriaModal(false); }}
-                                    className="px-6 py-2.5 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] transition-colors shadow-sm"
-                                >
-                                    Salvar Alterações
+                                    Concluído
                                 </button>
                             </div>
                         </div>
@@ -1273,14 +1513,14 @@ export default function ProdutosPage() {
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Código *</label>
                                             <input type="text" required value={formData.codigo}
                                                 onChange={e => setFormData({ ...formData, codigo: e.target.value })}
-                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                 placeholder="Ex: BEB001" />
                                         </div>
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Nome do Produto *</label>
                                             <input type="text" required value={formData.nome}
                                                 onChange={e => setFormData({ ...formData, nome: e.target.value })}
-                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                 placeholder="Ex: Cerveja Heineken" />
                                         </div>
                                     </div>
@@ -1298,7 +1538,7 @@ export default function ProdutosPage() {
                                                     setFormData(prev => ({ ...prev, categoriaId: v }));
                                                 }
                                             }}
-                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all bg-white">
+                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all bg-white">
                                             <option value="">Selecione uma categoria</option>
                                             {categorias.map(cat => (
                                                 <option key={cat.id} value={cat.id}>{cat.nome}</option>
@@ -1313,18 +1553,19 @@ export default function ProdutosPage() {
                                                     value={novaCategoriaNoProduto.nome}
                                                     onChange={e => setNovaCategoriaNoProduto(prev => ({ ...prev, nome: e.target.value }))}
                                                     placeholder="Nome da nova categoria"
-                                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30"
+                                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30"
                                                 />
                                                 <div className="flex gap-2 items-center">
                                                     <select
                                                         value={novaCategoriaNoProduto.destino}
-                                                        onChange={e => setNovaCategoriaNoProduto(prev => ({ ...prev, destino: e.target.value as 'BAR' | 'COZINHA' }))}
+                                                        onChange={e => setNovaCategoriaNoProduto(prev => ({ ...prev, destino: e.target.value as 'BAR' | 'COZINHA' | 'SOBREMESAS' }))}
                                                         className="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-white"
                                                     >
                                                         <option value="COZINHA">Cozinha</option>
                                                         <option value="BAR">Bar</option>
+                                                        <option value="SOBREMESAS">Sobremesas</option>
                                                     </select>
-                                                    <button type="submit" className="px-4 py-2 bg-[#FF5C01] text-white rounded-lg text-sm font-medium hover:bg-[#e05101]">
+                                                    <button type="submit" className="px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-medium hover:bg-[#d42e24]">
                                                         Criar
                                                     </button>
                                                     <button type="button" onClick={() => setShowNovaCategoriaNoProduto(false)} className="text-gray-500 hover:text-gray-700 text-sm">
@@ -1339,7 +1580,7 @@ export default function ProdutosPage() {
                                         <label className="block text-sm font-medium text-gray-700 mb-1.5">Descrição</label>
                                         <textarea value={formData.descricao}
                                             onChange={e => setFormData({ ...formData, descricao: e.target.value })}
-                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all resize-none"
+                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all resize-none"
                                             rows={3} placeholder="Descrição do produto..." />
                                     </div>
 
@@ -1348,14 +1589,14 @@ export default function ProdutosPage() {
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Preço *</label>
                                             <input type="number" step="0.01" required value={formData.preco}
                                                 onChange={e => setFormData({ ...formData, preco: e.target.value })}
-                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                 placeholder="0.00" />
                                         </div>
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Preço Promocional</label>
                                             <input type="number" step="0.01" value={formData.precoPromocional}
                                                 onChange={e => setFormData({ ...formData, precoPromocional: e.target.value })}
-                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                 placeholder="0.00" />
                                         </div>
                                     </div>
@@ -1366,7 +1607,7 @@ export default function ProdutosPage() {
                                             <div className="flex gap-2">
                                                 <input type="url" value={formData.imagemUrl}
                                                     onChange={e => setFormData({ ...formData, imagemUrl: e.target.value })}
-                                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                     placeholder="URL ou faça upload ->" />
                                                 
                                                 <label className={`flex items-center justify-center px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 cursor-pointer hover:bg-gray-50 transition-colors shrink-0 ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
@@ -1385,16 +1626,25 @@ export default function ProdutosPage() {
                                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Link do Vídeo (YouTube)</label>
                                             <input type="url" value={formData.videoUrl}
                                                 onChange={e => setFormData({ ...formData, videoUrl: e.target.value })}
-                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                                 placeholder="https://www.youtube.com/watch?v=..." />
                                             <p className="text-xs text-gray-400 mt-1">Ao visualizar o produto, o vídeo será exibido.</p>
                                         </div>
                                     </div>
 
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Ingredientes</label>
+                                        <input type="text" value={formData.ingredientes}
+                                            onChange={e => setFormData({ ...formData, ingredientes: e.target.value })}
+                                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
+                                            placeholder="Ex: Pão, Carne, Queijo, Alface, Tomate" />
+                                        <p className="text-xs text-gray-400 mt-1">Separe por vírgula. O cliente poderá remover cada um ao pedir.</p>
+                                    </div>
+
                                     <label className="flex items-center gap-2 cursor-pointer">
                                         <input type="checkbox" checked={formData.destaque}
                                             onChange={e => setFormData({ ...formData, destaque: e.target.checked })}
-                                            className="w-4 h-4 accent-[#FF5C01] rounded" />
+                                            className="w-4 h-4 accent-[#e9463c] rounded" />
                                         <span className="text-sm font-medium text-gray-700">⭐ Destacar produto</span>
                                     </label>
                                 </form>
@@ -1402,12 +1652,12 @@ export default function ProdutosPage() {
 
                             <div className="p-6 pt-4 border-t border-gray-100 flex gap-3">
                                 <button type="button"
-                                    onClick={() => { setShowModal(false); setEditandoProduto(null); setShowNovaCategoriaNoProduto(false); setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '' }); }}
+                                    onClick={() => { setShowModal(false); setEditandoProduto(null); setShowNovaCategoriaNoProduto(false); setFormData({ codigo: '', nome: '', descricao: '', preco: '', precoPromocional: '', categoriaId: '', destaque: false, videoUrl: '', imagemUrl: '', ingredientes: '' }); }}
                                     className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors">
                                     Cancelar
                                 </button>
                                 <button type="submit" form="form-produto"
-                                    className="flex-1 py-2.5 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] transition-colors shadow-sm">
+                                    className="flex-1 py-2.5 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] transition-colors shadow-sm">
                                     {editandoProduto ? 'Salvar Alterações' : 'Criar Produto'}
                                 </button>
                             </div>

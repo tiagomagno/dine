@@ -8,13 +8,16 @@ import toast from 'react-hot-toast';
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 type StatusPedido =
-    | 'criado'
+    | 'recebido'
     | 'aguardando_pagamento'
     | 'pago'
+    | 'confirmado'
     | 'em_preparo'
     | 'pronto'
+    | 'saiu_para_entrega'
     | 'entregue'
-    | 'cancelado';
+    | 'cancelado'
+    | 'recusado';
 
 interface ItemPedido {
     id: string;
@@ -30,6 +33,7 @@ interface Pedido {
     itens: ItemPedido[];
     observacoes?: string;
     createdAt: string;
+    agendadoPara?: string | null;
 }
 
 interface Comanda {
@@ -53,20 +57,26 @@ interface StatusInfo {
 
 function getStatusInfo(status: StatusPedido): StatusInfo {
     switch (status) {
-        case 'criado':
+        case 'recebido':
             return { label: 'Recebido', icon: 'assignment_turned_in', badgeClass: 'bg-orange-100 text-[#FF6B00]', description: 'Seu pedido foi recebido e está na fila', stepIndex: 0 };
         case 'aguardando_pagamento':
             return { label: 'Aguardando Pagamento', icon: 'schedule', badgeClass: 'bg-yellow-100 text-yellow-700', description: 'Aguardando confirmação do pagamento', stepIndex: 0 };
         case 'pago':
-            return { label: 'Pago', icon: 'check_circle', badgeClass: 'bg-green-100 text-green-700', description: 'Pagamento confirmado, entrando em preparo', stepIndex: 1 };
+            return { label: 'Pago', icon: 'check_circle', badgeClass: 'bg-green-100 text-green-700', description: 'Pagamento confirmado, aguardando aceite', stepIndex: 0 };
+        case 'confirmado':
+            return { label: 'Confirmado', icon: 'thumb_up', badgeClass: 'bg-blue-100 text-blue-700', description: 'Pedido aceito, entrando em preparo', stepIndex: 1 };
         case 'em_preparo':
             return { label: 'Em Preparo', icon: 'restaurant', badgeClass: 'bg-orange-100 text-[#FF6B00]', description: 'Estamos preparando seu pedido!', stepIndex: 1 };
         case 'pronto':
             return { label: 'Pronto', icon: 'check_circle', badgeClass: 'bg-green-100 text-green-700', description: 'Seu pedido está pronto para retirada!', stepIndex: 2 };
+        case 'saiu_para_entrega':
+            return { label: 'Saiu para Entrega', icon: 'local_shipping', badgeClass: 'bg-teal-100 text-teal-700', description: 'Seu pedido saiu para entrega!', stepIndex: 3 };
         case 'entregue':
             return { label: 'Entregue', icon: 'done_all', badgeClass: 'bg-blue-100 text-blue-700', description: 'Pedido entregue. Bom apetite! 🍽️', stepIndex: 3 };
         case 'cancelado':
             return { label: 'Cancelado', icon: 'cancel', badgeClass: 'bg-red-100 text-red-600', description: 'Este pedido foi cancelado', stepIndex: -1 };
+        case 'recusado':
+            return { label: 'Recusado', icon: 'block', badgeClass: 'bg-red-100 text-red-600', description: 'Este pedido foi recusado pelo estabelecimento', stepIndex: -1 };
         default:
             return { label: 'Aguardando', icon: 'schedule', badgeClass: 'bg-slate-100 text-slate-500', description: 'Aguardando confirmação', stepIndex: 0 };
     }
@@ -147,6 +157,15 @@ function PedidoCard({ pedido, index }: { pedido: Pedido; index: number }) {
                 <p className="text-sm font-medium text-slate-600">{info.description}</p>
             </div>
 
+            {pedido.agendadoPara && (
+                <div className="mx-6 mb-5 flex items-center gap-3 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                    <span className="material-symbols-outlined text-blue-500">event</span>
+                    <p className="text-sm font-medium text-blue-700">
+                        Agendado para {new Date(pedido.agendadoPara).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                </div>
+            )}
+
             {/* Itens */}
             <div className="px-6 pb-5 space-y-2">
                 {pedido.itens.map((item) => {
@@ -190,6 +209,7 @@ function AcompanharPedidoContent() {
     const [comanda, setComanda] = useState<Comanda | null>(null);
     const [loading, setLoading] = useState(true);
     const [showFecharModal, setShowFecharModal] = useState(false);
+    const [estabelecimentoSlug, setEstabelecimentoSlug] = useState('');
 
     const carregarComanda = async () => {
         try {
@@ -197,6 +217,12 @@ function AcompanharPedidoContent() {
             if (response.ok) {
                 const data = await response.json();
                 setComanda({ ...data, totalEstimado: Number(data.totalEstimado) });
+                if (data.estabelecimentoId && !estabelecimentoSlug) {
+                    fetch(`${config.apiUrl}/cardapio/estabelecimento/${data.estabelecimentoId}`)
+                        .then((r) => r.ok ? r.json() : null)
+                        .then((d) => { if (d?.slug) setEstabelecimentoSlug(d.slug); })
+                        .catch(() => {});
+                }
             } else {
                 toast.error('Erro ao carregar comanda');
             }
@@ -263,7 +289,7 @@ function AcompanharPedidoContent() {
                 <header className="flex items-center justify-between mb-8">
                     <div className="flex items-center gap-4">
                         <button
-                            onClick={() => router.push(`/cardapio?comanda=${comandaCodigo}`)}
+                            onClick={() => router.push(estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '/')}
                             className="p-2 rounded-full hover:bg-slate-200 transition-colors"
                             aria-label="Voltar"
                         >
@@ -309,7 +335,7 @@ function AcompanharPedidoContent() {
                         <span className="material-symbols-outlined text-slate-300 text-7xl block mb-4">receipt_long</span>
                         <p className="text-slate-500 mb-6">Nenhum pedido ainda</p>
                         <button
-                            onClick={() => router.push(`/cardapio?comanda=${comandaCodigo}`)}
+                            onClick={() => router.push(estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '/')}
                             className="bg-[#FF6B00] text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-orange-500/20 hover:bg-orange-600 transition-all"
                         >
                             Fazer Pedido
@@ -331,7 +357,7 @@ function AcompanharPedidoContent() {
                             <div className="max-w-2xl mx-auto flex flex-col items-center gap-3">
                                 <button
                                     id="btn-novo-pedido"
-                                    onClick={() => router.push(`/cardapio?comanda=${comandaCodigo}`)}
+                                    onClick={() => router.push(estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '/')}
                                     className="w-full bg-[#FF6B00] hover:bg-orange-600 text-white font-bold py-4 px-8 rounded-xl shadow-lg shadow-orange-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                                 >
                                     <span className="material-symbols-outlined">add_circle</span>
