@@ -60,10 +60,10 @@ temp/
 *.tsbuildinfo
 
 # PWA
-public/sw.js
-public/workbox-*.js
-public/worker-*.js
-public/fallback-*.js
+frontend/public/sw.js
+frontend/public/workbox-*.js
+frontend/public/worker-*.js
+frontend/public/fallback-*.js
 
 # Uploads
 uploads/
