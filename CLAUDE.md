@@ -14,9 +14,10 @@ Backend: Node.js + Express + TypeScript + Prisma (MySQL), JWT, multer, qrcode. F
 - `tmp/` — arquivos temporários
 
 ## Comandos principais
-Backend: `cd backend && npm i && npm run prisma:generate && npm run prisma:migrate && npm run prisma:seed && npm run dev`
-Frontend: `cd frontend && npm i && npm run dev` (script `start-rede.ps1` para servir na rede local)
-Testes: `cd backend && npm test`
+Workspace pnpm único na raiz (`pnpm-workspace.yaml` com `backend` e `frontend`): `pnpm install` na raiz instala tudo.
+Backend: `pnpm --filter dine-backend run prisma:generate && pnpm --filter dine-backend run prisma:migrate && pnpm --filter dine-backend run prisma:seed && pnpm --filter dine-backend run dev`
+Frontend: `pnpm --filter dine-frontend run dev` (script `start-rede.ps1` para servir na rede local)
+Testes: `pnpm --filter dine-backend test`
 
 ## Observações
 Vários `*.md` no backend documentando refatoração. Existe `extract-kizan.ts` e dados Kizan exportados — provável integração com sistema Kizan.
