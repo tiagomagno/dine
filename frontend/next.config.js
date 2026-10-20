@@ -1,26 +1,7 @@
-const withPWA = require('next-pwa')({
-    dest: 'public',
+const withSerwist = require('@serwist/next').default({
+    swSrc: 'app/sw.ts',
+    swDest: 'public/sw.js',
     disable: process.env.NODE_ENV === 'development',
-    register: true,
-    skipWaiting: true,
-    runtimeCaching: [
-        {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-                cacheName: 'google-fonts',
-                expiration: { maxEntries: 10, maxAgeSeconds: 365 * 24 * 60 * 60 },
-            },
-        },
-        {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-                cacheName: 'font-files',
-                expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 60 * 60 },
-            },
-        },
-    ],
 });
 
 /** @type {import('next').NextConfig} */
@@ -63,4 +44,4 @@ const nextConfig = {
     },
 };
 
-module.exports = withPWA(nextConfig);
+module.exports = withSerwist(nextConfig);

@@ -95,12 +95,12 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     const pathname = usePathname();
     const menu = getMenu(isDeliveryOnly)
         .map((block) => ('items' in block
-            ? { ...block, items: block.items.filter((item) => {
+            ? { ...block, items: (block.items ?? []).filter((item) => {
                 const feature = featureForPath(item.href);
                 return !feature || features[feature];
             }) }
             : block))
-        .filter((block) => !('items' in block) || block.items.length > 0);
+        .filter((block) => !('items' in block) || (block.items ?? []).length > 0);
     const producaoHabilitada = features.producao;
     const [badges, setBadges] = useState<{ cozinha: number; bar: number; sobremesas: number }>({ cozinha: 0, bar: 0, sobremesas: 0 });
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
