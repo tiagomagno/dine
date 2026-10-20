@@ -1,10 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import PainelSidebar from '@/components/PainelSidebar';
 import Header from '@/components/Header';
+import { featureForPath, fetchFeatureFlags, DEFAULT_FEATURES, FEATURE_LABELS, type FeatureKey } from '@/lib/features';
 
 export default function PainelLayout({
     children,
@@ -12,6 +13,9 @@ export default function PainelLayout({
     children: React.ReactNode;
 }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const [features, setFeatures] = useState<Record<FeatureKey, boolean>>(DEFAULT_FEATURES);
+    const [featuresCarregadas, setFeaturesCarregadas] = useState(false);
     const [userName, setUserName] = useState('Gestor');
     const [nomeCompleto, setNomeCompleto] = useState('');
     const [userRole, setUserRole] = useState('Painel');
@@ -29,6 +33,10 @@ export default function PainelLayout({
             router.replace('/auth/login');
             return;
         }
+
+        fetchFeatureFlags(token)
+            .then(setFeatures)
+            .finally(() => setFeaturesCarregadas(true));
 
         const fetchUser = async () => {
             try {
@@ -111,6 +119,20 @@ export default function PainelLayout({
         fetchUser();
     }, [router]);
 
+    // Bloqueia navegação direta (URL, favorito, link antigo) pra uma rota de
+    // feature desativada — some do menu não é suficiente, quem digitar a
+    // URL também precisa ser barrado.
+    const avisoMostradoRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!featuresCarregadas) return;
+        const feature = featureForPath(pathname);
+        if (feature && !features[feature] && avisoMostradoRef.current !== pathname) {
+            avisoMostradoRef.current = pathname;
+            toast.error(`${FEATURE_LABELS[feature]} está desativado nesta conta.`);
+            router.replace('/admin/dashboard');
+        }
+    }, [pathname, features, featuresCarregadas, router]);
+
     const togglePausaLoja = async () => {
         if (!lojaCfg) return;
         const novoValor = !(lojaCfg.pausaManual === true);
@@ -141,6 +163,7 @@ export default function PainelLayout({
                 isDeliveryOnly={isDeliveryOnly}
                 mobileOpen={mobileMenuOpen}
                 onMobileClose={() => setMobileMenuOpen(false)}
+                features={features}
             />
             <div className="flex-1 flex flex-col min-w-0">
                 <Header

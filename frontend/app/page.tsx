@@ -136,14 +136,14 @@ export default function LandingPage() {
           <nav className="hidden md:flex items-center gap-8">
             {NAV_LINKS.map(l => (
               <button key={l} onClick={() => scrollTo(l.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''))}
-                className="text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors">
+                className="text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-primary-container transition-colors">
                 {l}
               </button>
             ))}
           </nav>
 
           <div className="hidden md:flex items-center gap-3">
-            <button onClick={() => router.push('/auth/login')} className="text-sm font-medium px-4 py-2 text-neutral-700 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white transition-colors">
+            <button onClick={() => router.push('/auth/login')} className="text-sm font-medium px-4 py-2 text-neutral-700 dark:text-neutral-300 hover:text-primary-container transition-colors">
               Login
             </button>
             <button onClick={() => router.push('/cadastro')} className="text-sm font-semibold px-5 py-2 rounded-full bg-primary-container text-white hover:opacity-90 transition-opacity">

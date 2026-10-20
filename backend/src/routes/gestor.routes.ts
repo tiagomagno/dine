@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { requireGestor } from '../middlewares/role.middleware.js';
+import { requireFeature } from '../middlewares/feature.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import * as mesaController from '../controllers/mesa.controller.js';
 import {
@@ -36,7 +37,7 @@ router.get('/pedidos', dashboardController.listarPedidosRecentes);
  * @desc Listar todas as avaliações
  * @access Private (Gestor)
  */
-router.get('/avaliacoes', avaliacaoController.listarGestor);
+router.get('/avaliacoes', requireFeature('relacionamento'), avaliacaoController.listarGestor);
 
 /**
  * @route GET /api/gestor/mesas
@@ -84,18 +85,18 @@ router.get('/mesas/:id/qrcode', validate(buscarMesaSchema), mesaController.downl
 // RECEPÇÃO (Fila de Espera)
 // -------------------------------------------------------------
 
-router.post('/recepcao/fila', recepcaoController.adicionarFila);
-router.get('/recepcao/fila', recepcaoController.listarFila);
-router.patch('/recepcao/fila/:id/status', recepcaoController.atualizarStatusFila);
-router.delete('/recepcao/fila/:id', recepcaoController.removerFila);
+router.post('/recepcao/fila', requireFeature('fila_espera'), recepcaoController.adicionarFila);
+router.get('/recepcao/fila', requireFeature('fila_espera'), recepcaoController.listarFila);
+router.patch('/recepcao/fila/:id/status', requireFeature('fila_espera'), recepcaoController.atualizarStatusFila);
+router.delete('/recepcao/fila/:id', requireFeature('fila_espera'), recepcaoController.removerFila);
 
 // -------------------------------------------------------------
 // RECEPÇÃO (Reservas)
 // -------------------------------------------------------------
 
-router.post('/recepcao/reservas', recepcaoController.criarReserva);
-router.get('/recepcao/reservas', recepcaoController.listarReservas);
-router.patch('/recepcao/reservas/:id/status', recepcaoController.atualizarStatusReserva);
-router.delete('/recepcao/reservas/:id', recepcaoController.removerReserva);
+router.post('/recepcao/reservas', requireFeature('reservas'), recepcaoController.criarReserva);
+router.get('/recepcao/reservas', requireFeature('reservas'), recepcaoController.listarReservas);
+router.patch('/recepcao/reservas/:id/status', requireFeature('reservas'), recepcaoController.atualizarStatusReserva);
+router.delete('/recepcao/reservas/:id', requireFeature('reservas'), recepcaoController.removerReserva);
 
 export default router;

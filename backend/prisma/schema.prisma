@@ -899,3 +899,16 @@ enum StatusReserva {
   concluida
 }
 
+// -------------------------------------------------------------
+// FEATURE FLAGS — controle global de módulos habilitados,
+// gerenciado pelo painel do superadmin (/superadmin/configuracoes)
+// -------------------------------------------------------------
+
+model FeatureFlag {
+  chave      String   @id
+  habilitada Boolean  @default(true)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}
+

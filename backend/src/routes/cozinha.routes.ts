@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { requireCozinha } from '../middlewares/role.middleware.js';
+import { requireFeature } from '../middlewares/feature.middleware.js';
 import * as cozinhaController from '../controllers/cozinha.controller.js';
 
 const router = Router();
 
 // Todas as rotas requerem autenticação e role de cozinha/bar (ou admin)
-router.use(authMiddleware, requireCozinha);
+router.use(authMiddleware, requireCozinha, requireFeature('producao'));
 
 /**
  * @route GET /api/cozinha/pedidos

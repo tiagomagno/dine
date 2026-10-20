@@ -28,6 +28,7 @@ import entregadorRoutes from './entregador.routes.js';
 import automacaoRoutes from './automacao.routes.js';
 import crmRoutes from './crm.routes.js';
 import omnichannelRoutes from './omnichannel.routes.js';
+import featureRoutes from './feature.routes.js';
 import prisma from '../config/database.js';
 import bcrypt from 'bcryptjs';
 
@@ -97,6 +98,7 @@ router.use('/delivery', entregadorRoutes);
 router.use('/automacoes', automacaoRoutes);
 router.use('/crm', crmRoutes);
 router.use('/omnichannel', omnichannelRoutes);
+router.use('/features', featureRoutes);
 
 import { logger } from '../utils/logger.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';

@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { requireGarcom } from '../middlewares/role.middleware.js';
+import { requireFeature } from '../middlewares/feature.middleware.js';
 import * as garcomController from '../controllers/garcom.controller.js';
 
 const router = Router();
 
 // Todas as rotas requerem autenticação e role de garçom (ou admin)
-router.use(authMiddleware, requireGarcom);
+router.use(authMiddleware, requireGarcom, requireFeature('garcom'));
 
 /**
  * @route GET /api/garcom/comandas

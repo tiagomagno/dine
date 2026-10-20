@@ -28,6 +28,7 @@ import {
     ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { featureForPath, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 const getMenu = (isDeliveryOnly: boolean) => [
     {
@@ -87,11 +88,20 @@ interface PainelSidebarProps {
     isDeliveryOnly?: boolean;
     mobileOpen?: boolean;
     onMobileClose?: () => void;
+    features?: Record<FeatureKey, boolean>;
 }
 
-export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = false, onMobileClose }: PainelSidebarProps) {
+export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = false, onMobileClose, features = DEFAULT_FEATURES }: PainelSidebarProps) {
     const pathname = usePathname();
-    const menu = getMenu(isDeliveryOnly);
+    const menu = getMenu(isDeliveryOnly)
+        .map((block) => ('items' in block
+            ? { ...block, items: block.items.filter((item) => {
+                const feature = featureForPath(item.href);
+                return !feature || features[feature];
+            }) }
+            : block))
+        .filter((block) => !('items' in block) || block.items.length > 0);
+    const producaoHabilitada = features.producao;
     const [badges, setBadges] = useState<{ cozinha: number; bar: number; sobremesas: number }>({ cozinha: 0, bar: 0, sobremesas: 0 });
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
 
@@ -101,6 +111,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     };
 
     useEffect(() => {
+        if (!producaoHabilitada) return;
         const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
         const token = localStorage.getItem('token');
         if (!token) return;
@@ -122,7 +133,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
         carregarBadges();
         const poll = setInterval(carregarBadges, 20000);
         return () => clearInterval(poll);
-    }, []);
+    }, [producaoHabilitada]);
 
     const badgeFor = (key?: 'cozinha' | 'bar' | 'sobremesas') => (key ? badges[key] : 0);
 

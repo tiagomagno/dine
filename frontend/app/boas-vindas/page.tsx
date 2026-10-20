@@ -7,6 +7,9 @@ import { toast } from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import Cookies from 'js-cookie';
+import { motion, AnimatePresence } from 'framer-motion';
+
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 import TermosModal from '@/components/TermosModal';
 import StepNavigation from '@/components/onboarding/StepNavigation';
 
@@ -142,7 +145,7 @@ function NavButtons({ onBack, isLast, isLoading, backLabel = 'Voltar', nextLabel
             <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 group transition-all disabled:opacity-60"
+                className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 group transition-[transform,background-color] duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100"
             >
                 {isLoading && <Loader2 className="animate-spin h-4 w-4" />}
                 {nextLabel}
@@ -276,24 +279,32 @@ function Step1({ data, onChange, onNext }: Step1Props) {
                             <span className="material-symbols-outlined text-lg">add_circle</span>
                             Adicionar rede social
                         </button>
-                        {mostrarSeletorRede && (
-                            <div className="absolute z-10 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
-                                {redesParaEscolher.map((r) => (
-                                    <button key={r.rede} type="button" onClick={() => adicionarRede(r.rede)}
-                                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left">
-                                        <span className="material-symbols-outlined text-lg text-gray-400">{r.icon}</span>
-                                        {r.label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
+                        <AnimatePresence>
+                            {mostrarSeletorRede && (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.95 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    exit={{ opacity: 0, scale: 0.95 }}
+                                    transition={{ duration: 0.15, ease: EASE_OUT }}
+                                    style={{ transformOrigin: 'top left' }}
+                                    className="absolute z-10 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
+                                    {redesParaEscolher.map((r) => (
+                                        <button key={r.rede} type="button" onClick={() => adicionarRede(r.rede)}
+                                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left">
+                                            <span className="material-symbols-outlined text-lg text-gray-400">{r.icon}</span>
+                                            {r.label}
+                                        </button>
+                                    ))}
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
                     </div>
                 )}
             </div>
 
             <div className="mt-auto pt-6 border-t border-gray-100 flex items-center justify-end">
                 <button type="submit"
-                    className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-md shadow-orange-500/20 flex items-center gap-2 group transition-all transform hover:-translate-y-0.5">
+                    className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-semibold py-3 px-8 rounded-lg shadow-md shadow-orange-500/20 flex items-center gap-2 group transition-[transform,background-color] duration-150 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0">
                     Próximo Passo
                     <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform text-xl">arrow_forward</span>
                 </button>
@@ -645,7 +656,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                 type="button"
                                 onClick={() => selecionarTipoNegocio(preset)}
                                 aria-pressed={selecionado}
-                                className={`text-left p-4 rounded-xl border-2 transition-all ${selecionado
+                                className={`text-left p-4 rounded-xl border-2 transition-colors duration-150 ${selecionado
                                     ? 'border-[#e9463c] bg-[#e9463c]/5'
                                     : 'border-gray-200 bg-white hover:border-[#e9463c]/40'
                                     }`}
@@ -713,7 +724,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div
                             onClick={() => handleToggle('aceitaRetirada', !data.aceitaRetirada)}
-                            className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#e9463c]/40 transition-all cursor-pointer group"
+                            className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#e9463c]/40 transition-colors duration-150 cursor-pointer group"
                         >
                             <div className="flex items-center gap-3">
                                 <div className={`p-2 rounded-lg transition-colors ${data.aceitaRetirada ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}>
@@ -725,7 +736,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                         </div>
                         <div
                             onClick={() => handleToggle('aceitaConsumoLocal', !data.aceitaConsumoLocal)}
-                            className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#e9463c]/40 transition-all cursor-pointer group"
+                            className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between hover:border-[#e9463c]/40 transition-colors duration-150 cursor-pointer group"
                         >
                             <div className="flex items-center gap-3">
                                 <div className={`p-2 rounded-lg transition-colors ${data.aceitaConsumoLocal ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}>
@@ -800,45 +811,58 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
             </div>
 
             {/* OVERLAY MODAL */}
-            {pendingChange && pendingChange.isProfileChange && (
-                <div className="fixed inset-0 z-50 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4 transition-all">
-                    <div className="bg-white rounded-3xl p-8 max-w-[420px] w-full shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                        {/* Decorative background element */}
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-[#e9463c]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+            <AnimatePresence>
+                {pendingChange && pendingChange.isProfileChange && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.15, ease: 'easeOut' }}
+                        className="fixed inset-0 z-50 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.95 }}
+                            transition={{ duration: 0.2, ease: EASE_OUT }}
+                            className="bg-white rounded-3xl p-8 max-w-[420px] w-full shadow-2xl relative overflow-hidden">
+                            {/* Decorative background element */}
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-[#e9463c]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
 
-                        <div className="w-14 h-14 bg-[#e9463c]/10 text-[#e9463c] rounded-2xl flex items-center justify-center mb-6 relative z-10">
-                            <span className="material-symbols-outlined text-2xl">published_with_changes</span>
-                        </div>
+                            <div className="w-14 h-14 bg-[#e9463c]/10 text-[#e9463c] rounded-2xl flex items-center justify-center mb-6 relative z-10">
+                                <span className="material-symbols-outlined text-2xl">published_with_changes</span>
+                            </div>
 
-                        <h3 className="text-xl font-bold text-gray-900 mb-3 relative z-10">
-                            Mudança de Perfil Operacional
-                        </h3>
+                            <h3 className="text-xl font-bold text-gray-900 mb-3 relative z-10">
+                                Mudança de Perfil Operacional
+                            </h3>
 
-                        <p className="text-gray-600 text-[15px] leading-relaxed mb-8 relative z-10">
-                            Ao {pendingChange.value ? <strong className="text-green-600">habilitar</strong> : <strong className="text-red-500">desabilitar</strong>} essa chave, o sistema entende que a sua base de negócio deixará de ser {pendingChange.field === 'aceitaDelivery' ? 'exclusivamente Delivery' : 'exclusivamente Física'} e se tornará um perfil diferente, ativando novos recursos e desativando outros.
-                            <br /><br />
-                            Deseja confirmar a alteração de Perfil?
-                        </p>
+                            <p className="text-gray-600 text-[15px] leading-relaxed mb-8 relative z-10">
+                                Ao {pendingChange.value ? <strong className="text-green-600">habilitar</strong> : <strong className="text-red-500">desabilitar</strong>} essa chave, o sistema entende que a sua base de negócio deixará de ser {pendingChange.field === 'aceitaDelivery' ? 'exclusivamente Delivery' : 'exclusivamente Física'} e se tornará um perfil diferente, ativando novos recursos e desativando outros.
+                                <br /><br />
+                                Deseja confirmar a alteração de Perfil?
+                            </p>
 
-                        <div className="flex gap-3 relative z-10">
-                            <button
-                                type="button"
-                                onClick={() => setPendingChange(null)}
-                                className="flex-1 px-5 py-3.5 border-2 border-gray-100 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-200 focus:ring-2 focus:ring-gray-100 transition-all font-bold text-sm"
-                            >
-                                Manter como está
-                            </button>
-                            <button
-                                type="button"
-                                onClick={confirmChange}
-                                className="flex-1 px-5 py-3.5 bg-[#e9463c] hover:bg-[#d42e24] text-white rounded-xl shadow-[0_4px_12px_rgba(255,92,1,0.25)] hover:shadow-[0_6px_16px_rgba(255,92,1,0.3)] transition-all font-bold text-sm transform hover:-translate-y-0.5"
-                            >
-                                Sim, Atualizar Perfil
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+                            <div className="flex gap-3 relative z-10">
+                                <button
+                                    type="button"
+                                    onClick={() => setPendingChange(null)}
+                                    className="flex-1 px-5 py-3.5 border-2 border-gray-100 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-200 focus:ring-2 focus:ring-gray-100 transition-colors duration-150 active:scale-[0.97] font-bold text-sm"
+                                >
+                                    Manter como está
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={confirmChange}
+                                    className="flex-1 px-5 py-3.5 bg-[#e9463c] hover:bg-[#d42e24] text-white rounded-xl shadow-[0_4px_12px_rgba(255,92,1,0.25)] hover:shadow-[0_6px_16px_rgba(255,92,1,0.3)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 font-bold text-sm"
+                                >
+                                    Sim, Atualizar Perfil
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             <div className="mt-auto">
                 <NavButtons onBack={onBack} />
@@ -1021,8 +1045,12 @@ function StepSuccess() {
             <div className="absolute top-1/4 left-10 w-64 h-64 bg-[#e9463c]/10 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
             <div className="absolute bottom-1/4 right-10 w-72 h-72 bg-orange-200/20 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
 
-            <div className="max-w-[640px] w-full mx-auto">
-                <div className="bg-white rounded-2xl shadow-xl p-8 md:p-12 text-center border border-slate-100 relative overflow-hidden animate-in fade-in duration-500 fly-in-from-bottom-4">
+            <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, ease: EASE_OUT }}
+                className="max-w-[640px] w-full mx-auto">
+                <div className="bg-white rounded-2xl shadow-xl p-8 md:p-12 text-center border border-slate-100 relative overflow-hidden">
                     {/* Top Decorative Line */}
                     <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-orange-300 via-[#e9463c] to-orange-300"></div>
 
@@ -1051,14 +1079,14 @@ function StepSuccess() {
                                 <span className="material-symbols-outlined text-sm">rocket_launch</span>
                                 Próximos Passos
                             </div>
-                            <button onClick={() => router.push('/admin/dashboard')} className="w-full cursor-pointer flex items-center justify-center rounded-lg h-12 px-6 bg-[#e9463c] hover:bg-[#d42e24] text-white text-base font-bold shadow-lg shadow-orange-500/20 transition-all duration-200 transform hover:-translate-y-0.5">
+                            <button onClick={() => router.push('/admin/dashboard')} className="w-full cursor-pointer flex items-center justify-center rounded-lg h-12 px-6 bg-[#e9463c] hover:bg-[#d42e24] text-white text-base font-bold shadow-lg shadow-orange-500/20 transition-[transform,background-color] duration-150 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0">
                                 <span className="mr-2">Acessar meu Painel</span>
                                 <span className="material-symbols-outlined text-sm">arrow_forward</span>
                             </button>
                         </div>
                     </div>
                 </div>
-            </div>
+            </motion.div>
         </div>
     );
 }
@@ -1253,15 +1281,26 @@ export default function BoasVindasPage() {
                     <div className="flex flex-col md:flex-row gap-8 md:gap-12 items-start">
                         <StepNavigation steps={TABS} currentStep={currentStep} />
 
-                        <div className="flex-1 w-full min-w-0 bg-white rounded-2xl shadow-md border border-gray-100 p-6 md:p-10 flex flex-col min-h-[520px]">
-                            {currentStep === 1 && <Step1 data={formData} onChange={updateField} onNext={goNext} />}
-                            {currentStep === 2 && <Step2 data={formData} onChange={updateField} onNext={goNext} onBack={goBack} />}
-                            {currentStep === 3 && (
-                                <Step4 data={formData} onChange={updateField} onNext={goNext} onBack={goBack} />
-                            )}
-                            {currentStep === 4 && (
-                                <Step5 data={formData} onChange={updateField} onNext={handleFinish} onBack={goBack} isLoading={isSaving} />
-                            )}
+                        <div className="flex-1 w-full min-w-0 bg-white rounded-2xl shadow-md border border-gray-100 p-6 md:p-10 flex flex-col min-h-[520px] overflow-hidden">
+                            <AnimatePresence mode="wait">
+                                <motion.div
+                                    key={currentStep}
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -6 }}
+                                    transition={{ duration: 0.15, ease: EASE_OUT }}
+                                    className="flex flex-col flex-grow"
+                                >
+                                    {currentStep === 1 && <Step1 data={formData} onChange={updateField} onNext={goNext} />}
+                                    {currentStep === 2 && <Step2 data={formData} onChange={updateField} onNext={goNext} onBack={goBack} />}
+                                    {currentStep === 3 && (
+                                        <Step4 data={formData} onChange={updateField} onNext={goNext} onBack={goBack} />
+                                    )}
+                                    {currentStep === 4 && (
+                                        <Step5 data={formData} onChange={updateField} onNext={handleFinish} onBack={goBack} isLoading={isSaving} />
+                                    )}
+                                </motion.div>
+                            </AnimatePresence>
                         </div>
                     </div>
                 )}

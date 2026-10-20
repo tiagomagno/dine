@@ -78,6 +78,29 @@ export const superAdminService = {
         return response.json();
     },
 
+    async listarFeatures() {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/superadmin/features`, {
+            headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            }
+        });
+        if (!response.ok) throw new Error('Falha ao carregar features');
+        return response.json();
+    },
+
+    async atualizarFeature(chave: string, habilitada: boolean) {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/superadmin/features/${chave}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            },
+            body: JSON.stringify({ habilitada })
+        });
+        if (!response.ok) throw new Error('Falha ao atualizar feature');
+        return response.json();
+    },
+
     async listarUsuarios(params?: { limit?: number; busca?: string }) {
         let url = `${process.env.NEXT_PUBLIC_API_URL}/superadmin/usuarios`;
         if (params) {
