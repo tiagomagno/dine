@@ -3,8 +3,10 @@
  * para contato@kizansushi.com.br e eliminar kizan@sushi.com
  */
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 
-const prisma = new PrismaClient();
+const adapter = new PrismaPg(process.env.DATABASE_URL as string);
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const EMAIL_ORIGEM = 'kizan@sushi.com';

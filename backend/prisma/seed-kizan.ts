@@ -11,9 +11,11 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import https from 'https';
 
-const prisma = new PrismaClient();
+const adapter = new PrismaPg(process.env.DATABASE_URL as string);
+const prisma = new PrismaClient({ adapter });
 
 // ─── Dados extraídos do scraping do anota.ai ────────────────────────────────
 // Fonte: https://pedido.anota.ai/loja/kizan-sushi-express-1

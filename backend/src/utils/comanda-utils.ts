@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Prisma } from '@prisma/client';
+type Decimal = Prisma.Decimal;
 
 /**
  * Gera um código único para comanda

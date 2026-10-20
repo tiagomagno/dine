@@ -1,11 +1,9 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 
+const adapter = new PrismaPg("mysql://root:@127.0.0.1:3306/crm-comanda");
 const prisma = new PrismaClient({
-    datasources: {
-        db: {
-            url: "mysql://root:@127.0.0.1:3306/crm-comanda",
-        },
-    },
+    adapter,
     log: ['query', 'info', 'warn', 'error'],
 });
 
