@@ -237,11 +237,17 @@
 
 ---
 
-## 🔒 Transações (`/api/transacoes`) — flag `pagamentos_online` — Auth: admin
+## Transações (`/api/transacoes`) — Auth: admin (núcleo)
 
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| (ver controller transacao.controller) | — | Consulta de transações |
+Usado pelo **caixa** para registrar pagamento manual na casa (PIX, dinheiro,
+cartão). Só o webhook do gateway depende de pagamento online.
+
+| Método | Rota | Auth | Descrição |
+|--------|------|------|-----------|
+| GET | /transacoes/:comandaId | Sim | Histórico de pagamentos da comanda |
+| POST | /transacoes | Admin | Registrar pagamento (manual no caixa) |
+| PATCH | /transacoes/:id/status | Admin | Atualizar status (ex.: reembolso) |
+| POST | /transacoes/webhook/:provedor | Não | 🔒 Webhook do gateway — flag `pagamentos_online` |
 
 ---
 

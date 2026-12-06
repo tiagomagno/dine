@@ -87,9 +87,8 @@ router.use('/assinaturas', assinaturaRoutes);
 // Desligados no lançamento (exceto reservas/fila, que ficam em gestor.routes):
 // a rota inteira responde 403 enquanto a feature estiver desativada.
 
-// Pagamentos online (gateway BYOG, transações, pagamento pelo app do cliente)
+// Pagamentos online (gateway BYOG, pagamento pelo app do cliente)
 router.use('/gateways', requireFeature('pagamentos_online'), gatewayRoutes);
-router.use('/transacoes', requireFeature('pagamentos_online'), transacaoRoutes);
 router.use('/pagamentos-parciais', requireFeature('pagamentos_online'), pagamentoRoutes);
 
 // Relacionamento (avaliações, cupons, CRM, automações)
@@ -107,6 +106,9 @@ router.use('/expedicao', expedicaoRoutes); // já protegido por requireFeature('
 router.use('/omnichannel', requireFeature('omnichannel'), omnichannelRoutes);
 
 // ---- Núcleo (sempre ligado) ----
+// Transações: registro manual de pagamento na casa é núcleo; só o webhook
+// do gateway fica atrás de 'pagamentos_online' (ver transacao.routes.ts)
+router.use('/transacoes', transacaoRoutes);
 router.use('/banners', bannerRoutes);
 router.use('/usuarios', usuarioRoutes);
 router.use('/features', featureRoutes);

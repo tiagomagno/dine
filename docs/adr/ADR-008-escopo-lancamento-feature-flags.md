@@ -24,7 +24,7 @@ Desligar os módulos extras por **feature flags globais** (tabela
 | `delivery` | Entregadores, corridas, expedição, áreas de entrega, modo delivery da loja | desligado |
 | `relacionamento` | CRM, cupons, campanhas, avaliações, automações | desligado |
 | `omnichannel` | Canais externos (iFood etc.) | desligado |
-| `pagamentos_online` | Gateway BYOG, transações, "Dividir e pagar" no app do cliente | desligado |
+| `pagamentos_online` | Gateway BYOG, webhook de transações, pagamentos parciais / "Dividir e pagar" no app do cliente | desligado |
 | `multi_loja` | Vários estabelecimentos por conta | desligado |
 
 Fora das flags (sempre ligado): Pedidos, Cardápio, Mesas/QR Code, Garçom,
@@ -38,6 +38,11 @@ Onde é aplicado:
   menu do painel e loja pública (`app/loja/[slug]`).
 
 ## Consequências
+
+- O registro **manual** de pagamento no caixa (`/api/transacoes`) é núcleo e
+  fica fora da flag; só o webhook do gateway (`/transacoes/webhook/:provedor`)
+  depende de `pagamentos_online`. (Na primeira versão desta decisão a rota
+  inteira foi bloqueada, o que quebrou o caixa — corrigido em 2026-12-06.)
 
 - Reverter é só religar a flag no superadmin; o código continua no repositório.
 - Um registro já existente em `feature_flags` sobrepõe o padrão. Em um banco
