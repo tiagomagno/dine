@@ -22,12 +22,15 @@ router.post(
                 return;
             }
 
-            // A URL para acessar a imagem será '/uploads/nome_do_arquivo'
-            const relativeUrl = `/uploads/${req.file.filename}`;
+            // URL absoluta: a imagem é servida pelo backend (/uploads), mas
+            // exibida no site (outra origem) e validada como URL no cadastro
+            // de produto — um caminho relativo quebrava os dois.
+            const base = (process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+            const url = `${base}/uploads/${req.file.filename}`;
 
             res.status(200).json({
                 message: 'Upload concluído com sucesso',
-                url: relativeUrl
+                url,
             });
         } catch (error) {
             console.error('Erro no upload de imagem:', error);

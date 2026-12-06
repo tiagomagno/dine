@@ -6,6 +6,7 @@ import { logger } from '../utils/logger.js';
 import { gerarSlugUnico, gerarCodigoOperacionalBase } from '../utils/slug.js';
 import { converterHorarioLegadoParaSemana, converterHorarioFeriado } from '../utils/horario.js';
 import { enviarEmailResetSenha } from './email.service.js';
+import { urlImagemOuAtual } from '../utils/url.js';
 
 interface LoginDTO {
     email?: string;
@@ -604,6 +605,9 @@ export class AuthService {
             aceitaConsumoLocal: data.aceitaConsumoLocal ?? atuais.aceitaConsumoLocal ?? true,
             aceitaDelivery: data.aceitaDelivery ?? atuais.aceitaDelivery ?? true,
             corPrimaria: data.corPrimaria ?? atuais.corPrimaria ?? '',
+            // Identidade visual da loja pública ('' remove)
+            logoUrl: urlImagemOuAtual(data.logoUrl, atuais.logoUrl),
+            capaUrl: urlImagemOuAtual(data.capaUrl, atuais.capaUrl),
             formasPagamento: data.formasPagamento ?? atuais.formasPagamento ?? ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito'],
         };
 
@@ -620,7 +624,12 @@ export class AuthService {
                 operaLocal: data.aceitaConsumoLocal ?? est.operaLocal,
                 operaHospedado: data.operaHospedado ?? est.operaHospedado,
                 operaDelivery: data.aceitaDelivery ?? est.operaDelivery,
-                endereco: `${data.logradouro || ''}, ${data.numero || ''} - ${data.bairro || ''}`,
+                // Só remonta o endereço quando ele vem no payload — atualizações
+                // parciais (ex.: pausar a loja pelo topo do painel) apagavam o
+                // endereço gravando ", - ".
+                endereco: data.logradouro !== undefined
+                    ? `${data.logradouro || ''}, ${data.numero || ''} - ${data.bairro || ''}`
+                    : est.endereco,
                 configuracoes: novasConfiguracoes,
             },
         });
