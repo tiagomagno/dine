@@ -1,6 +1,6 @@
 # Documentação de Arquitetura — Dine
 
-> Documento de referência da arquitetura completa da plataforma | 2026-06-30
+> Documento de referência da arquitetura completa da plataforma | Atualizado: 2026-12-06 (PostgreSQL, escopo de lançamento, Stripe removido)
 
 ---
 
@@ -34,21 +34,21 @@ graph TB
     end
 
     subgraph Data["Dados"]
-        MySQL[(MySQL 8<br/>Prisma ORM)]
+        PG[(PostgreSQL<br/>Prisma 7 ORM)]
         Uploads[/uploads<br/>estático/]
     end
 
     subgraph SaaS["Billing SaaS"]
-        Stripe[Stripe<br/>Assinaturas]
+        Billing[Provedor de cobrança<br/>em definição: Asaas / Mercado Pago<br/>stand-by]
     end
 
-    subgraph BYOG["BYOG Gateways"]
+    subgraph BYOG["BYOG Gateways — flag pagamentos_online (desligada)"]
         MP[MercadoPago]
         PagarMe[Pagar.me]
         Asaas[Asaas]
     end
 
-    subgraph External["Canais Externos"]
+    subgraph External["Canais Externos — flag omnichannel (desligada)"]
         iFood[iFood]
         WA[WhatsApp]
         Rappi[Rappi]
@@ -58,13 +58,12 @@ graph TB
     Clientes <-->|Socket.io| WS
     API --> Auth
     Auth --> Roles
-    Roles --> MySQL
-    API --> Stripe
+    Roles --> PG
+    API -.-> Billing
     API --> MP
     API --> PagarMe
     API --> Asaas
     External -->|Webhook POST| API
-    Stripe -->|Webhook POST| API
     API --> Uploads
 ```
 
@@ -78,12 +77,12 @@ graph TB
 | Node.js | 18+ | Runtime |
 | Express | 4.x | HTTP Server |
 | TypeScript | 5.x | Tipagem |
-| Prisma | 5.x | ORM + Migrations |
-| MySQL | 8.x | Banco de Dados |
+| Prisma | 7.x | ORM + Migrations (adapter `@prisma/adapter-pg`) |
+| PostgreSQL | 15+ | Banco de Dados |
 | Socket.io | 4.x | Realtime |
 | JWT | — | Autenticação |
 | Zod | — | Validação |
-| Stripe SDK | — | Billing SaaS |
+| ~~Stripe SDK~~ | — | Removido em 2026-10 — cobrança em stand-by |
 
 ### Frontend
 | Tecnologia | Versão | Propósito |
@@ -121,7 +120,7 @@ Controller (req/res → chama service)
     ↓
 Service (lógica de negócio → chama Prisma)
     ↓
-Prisma ORM → MySQL
+Prisma ORM → PostgreSQL
     ↓
 Controller emite evento Socket.io (se necessário)
     ↓
@@ -160,7 +159,7 @@ Ver diagrama ER completo em `docs/database/er-model.md`.
 | Dashboard | Admin | [dashboard.md](modules/dashboard.md) |
 | Expedição | Admin | [expedicao.md](modules/expedicao.md) |
 | Recepção | Admin | [recepcao.md](modules/recepcao.md) |
-| Assinaturas | Admin, Stripe | [assinaturas.md](modules/assinaturas.md) |
+| Assinaturas | Admin (cobrança em stand-by) | [assinaturas.md](modules/assinaturas.md) |
 | Super Admin | Superadmin | [superadmin.md](modules/superadmin.md) |
 
 ---
@@ -168,21 +167,26 @@ Ver diagrama ER completo em `docs/database/er-model.md`.
 ## Decisões Arquiteturais
 
 Ver ADRs em `docs/adr/`:
-- [ADR-001](adr/ADR-001-database-mysql-prisma.md) — MySQL + Prisma
+- [ADR-001](adr/ADR-001-database-mysql-prisma.md) — MySQL + Prisma (substituído) · [ADR-007](adr/ADR-007-migracao-postgresql.md) — PostgreSQL + Prisma 7
 - [ADR-002](adr/ADR-002-auth-jwt.md) — JWT Auth
 - [ADR-003](adr/ADR-003-frontend-nextjs.md) — Next.js App Router
 - [ADR-004](adr/ADR-004-realtime-socketio.md) — Socket.io
-- [ADR-005](adr/ADR-005-saas-billing-model.md) — Billing Stripe
-- [ADR-006](adr/ADR-006-byog-payment-gateway.md) — BYOG
+- [ADR-005](adr/ADR-005-saas-billing-model.md) — Billing Stripe (suspenso: Stripe removido)
+- [ADR-006](adr/ADR-006-byog-payment-gateway.md) — BYOG (módulo `pagamentos_online`, desligado no lançamento)
+- [ADR-007](adr/ADR-007-migracao-postgresql.md) — Migração para PostgreSQL + Prisma 7
+- [ADR-008](adr/ADR-008-escopo-lancamento-feature-flags.md) — Escopo de lançamento via feature flags
 
 ---
 
 ## Melhorias Identificadas
 
-Ver relatório completo em `docs/audit/improvements.md`.
+Ver relatório histórico em `docs/archive/audit-2026-06/improvements.md` e o estado atual em `docs/ESTADO.md`.
 
-Prioridades críticas:
-- Criptografar credenciais BYOG em repouso
-- Remover endpoint seed de produção
-- Implementar rate limiting no login
-- Implementar entitlements por plano
+Itens da auditoria de jun/2026 já resolvidos: credenciais BYOG criptografadas
+(`utils/gateway-crypto.ts`), `/api/seed-personas` bloqueado em produção e
+rate limiting global da API (`app.ts`).
+
+Prioridades atuais (detalhes em `docs/ESTADO.md`):
+- Proteger as rotas públicas de `/api/comandas` (listar ativas, alterar status)
+- Regras de troca de mesa e de entrada em comanda aberta
+- Cobrança da assinatura (provedor em definição) e entitlements por plano

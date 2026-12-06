@@ -2,6 +2,14 @@
 
 > 2026-06-30
 
+
+> ⚠️ **Situação em 2026-12-06:** o Stripe foi **removido** do backend e a
+> cobrança da assinatura está em **stand-by** (provedor em avaliação: Asaas ×
+> Mercado Pago). O pagamento do cliente final também está desligado no
+> lançamento (flag `pagamentos_online`): a conta é paga na casa. As seções
+> abaixo descrevem o desenho original e servem de referência para a
+> reimplementação. Ver [ESTADO.md](../ESTADO.md#assinatura-stand-by).
+
 ---
 
 ## Fonte de Receita Principal

@@ -1,6 +1,10 @@
 # Modelo Entidade-Relacionamento — Dine
 
-> Fonte: `backend/prisma/schema.prisma` | Atualizado em: 2026-06-30
+> Fonte: `backend/prisma/schema.prisma` (PostgreSQL) | Atualizado em: 2026-12-06
+>
+> O diagrama Mermaid abaixo é de 2026-06 e não inclui `AreaEntrega`, `Banner`,
+> `UsuarioEstabelecimento` e `FeatureFlag` — essas entidades estão descritas na
+> seção "Descrição das Entidades". Em caso de dúvida, o `schema.prisma` é a fonte da verdade.
 
 ---
 
@@ -442,6 +446,10 @@ erDiagram
 
 **GrupoMesa / MesaGrupo** — Permite agrupar mesas para eventos ou festas. Relação N:M entre GrupoMesa e Mesa.
 
+**UsuarioEstabelecimento** (`usuario_estabelecimentos`) — Vínculo N:M entre usuário e estabelecimento com o papel (`tipo`) naquele estabelecimento. Único por (usuário, estabelecimento).
+
+**Banner** (`banners`) — Banners da loja pública (imagem, título, link, código de cupom opcional), com ordem e período de exibição.
+
 ### Cardápio
 
 **Categoria** — Organiza produtos com destino (BAR ou COZINHA). Controla para onde o pedido é roteado.
@@ -472,13 +480,15 @@ erDiagram
 
 **LocalizacaoEntregador** — Histórico de posições GPS do entregador.
 
+**AreaEntrega** (`areas_entrega`) — Bairros atendidos com taxa, pedido mínimo e tempo estimado. Único por (estabelecimento, bairro). Módulo `delivery` desligado no lançamento.
+
 ### SaaS / Financeiro
 
-**Plano** — Planos da plataforma (Start, Growth, Scale). Tem stripePriceId para integração Stripe.
+**Plano** — Planos da plataforma (Start, Growth, Scale). A coluna `stripePriceId` ficou do Stripe (removido) e está sem uso.
 
-**Assinatura** — Assinatura SaaS do estabelecimento. Mapeada 1:1 com o estabelecimento. Status controlado por webhooks Stripe.
+**Assinatura** — Assinatura SaaS do estabelecimento. Mapeada 1:1 com o estabelecimento. Status hoje não é atualizado automaticamente (cobrança em stand-by; `stripeSubscriptionId` sem uso).
 
-**CredencialGateway** — Chaves BYOG do lojista (MercadoPago, Pagar.me, etc.) criptografadas.
+**CredencialGateway** — Chaves BYOG do lojista (MercadoPago, Pagar.me, etc.). `secretKey` e `webhookSecret` são criptografadas antes de gravar (`utils/gateway-crypto.ts`). Módulo `pagamentos_online` desligado no lançamento.
 
 **Transacao** — Registro de transações de pagamento (tanto SaaS quanto BYOG).
 
@@ -497,6 +507,10 @@ erDiagram
 **RegraAutomacao / ExecucaoAutomacao** — Automação de marketing pós-consumo (envio de avaliação, cupom, mensagem).
 
 **FilaEspera / Reserva** — Módulo de recepção para gestão de fila e reservas.
+
+### Plataforma
+
+**FeatureFlag** (`feature_flags`) — Liga/desliga módulos opcionais para todos os estabelecimentos (chave → `habilitada`). Gerenciada em `/superadmin/configuracoes`. Ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md).
 
 ---
 

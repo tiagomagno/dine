@@ -10,7 +10,7 @@
 Você está criando uma migration de banco de dados para o sistema Dine.
 
 ## Contexto
-- ORM: Prisma com MySQL 8
+- ORM: Prisma 7 com PostgreSQL
 - Schema: backend/prisma/schema.prisma
 - Convenções: snake_case nas tabelas, uuid PKs, timestamps created_at/updated_at
 - Multi-tenant: toda entidade operacional tem estabelecimentoId

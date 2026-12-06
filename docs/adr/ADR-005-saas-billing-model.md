@@ -1,8 +1,15 @@
 # ADR-005: Modelo de Billing SaaS
 
-**Status:** Aceito  
+**Status:** Suspenso — Stripe removido em 2026-10 (commit `3fb088f`); novo provedor em avaliação  
 **Data:** 2025-2026  
 **Revisado em:** 2026-06-30
+
+> ⚠️ **Situação em 2026-12-06:** a integração Stripe foi **removida** do backend.
+> `POST /api/assinaturas/assinar` responde erro e nenhum estabelecimento é
+> bloqueado por falta de pagamento. A cobrança recorrente está em **stand-by**
+> até a escolha do provedor (candidatos: **Asaas** e Mercado Pago). As colunas
+> `stripePriceId`/`stripeSubscriptionId` continuam no schema, sem uso.
+> Ver [ESTADO.md](../ESTADO.md#assinatura-stand-by).
 
 ---
 

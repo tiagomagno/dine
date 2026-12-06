@@ -1,5 +1,7 @@
 # Módulo: Garçom
 
+> **Status (2026-12-06):** ✅ **Núcleo do lançamento** — sempre ligado (não depende de feature flag).
+
 > 2026-06-30
 
 ---

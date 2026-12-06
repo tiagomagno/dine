@@ -1,8 +1,11 @@
 # ADR-001: Banco de Dados MySQL + Prisma ORM
 
-**Status:** Aceito  
+**Status:** Substituído por [ADR-007](ADR-007-migracao-postgresql.md) (PostgreSQL)  
 **Data:** 2025 (decisão original)  
 **Revisado em:** 2026-06-30
+
+> ⚠️ **Histórico.** O banco atual é **PostgreSQL** (`provider = "postgresql"` em `schema.prisma`).
+> Este ADR registra só a decisão original por MySQL.
 
 ---
 
@@ -47,4 +50,4 @@ Usar **MySQL 8** como banco de dados com **Prisma ORM** para acesso, migrations 
 
 ## Notas
 
-O RESUMO_EXECUTIVO.md original menciona PostgreSQL — esta é uma inconsistência na documentação. O banco real em uso é MySQL conforme `schema.prisma` (`provider = "mysql"`).
+Nota de 2026-06-30 (hoje superada): na época o `schema.prisma` usava `provider = "mysql"`. A migração para PostgreSQL está registrada no ADR-007.

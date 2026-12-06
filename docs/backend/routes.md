@@ -1,6 +1,9 @@
 # Mapa de Rotas — API Dine
 
-> Fonte: `backend/src/routes/` | Base URL: `/api` | Atualizado em: 2026-06-30
+> Fonte: `backend/src/routes/` | Base URL: `/api` | Atualizado em: 2026-12-06
+>
+> 🔒 = rota atrás de feature flag. Com a flag desligada (padrão do lançamento)
+> toda a rota responde **403**. Ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md).
 
 ---
 
@@ -181,13 +184,14 @@
 | Método | Rota | Auth | Descrição |
 |--------|------|------|-----------|
 | GET | /assinaturas/planos | Não | Listar planos disponíveis |
-| POST | /assinaturas/webhook/stripe | Não | Webhook Stripe (express.raw) |
 | GET | /assinaturas/meustatus | Sim | Status da assinatura do gestor |
-| POST | /assinaturas/assinar | Sim | Iniciar checkout Stripe |
+| POST | /assinaturas/assinar | Sim | **Desativado** — responde 400 (sem provedor de cobrança; Stripe removido) |
+
+> O webhook do Stripe foi removido. Cobrança recorrente em stand-by.
 
 ---
 
-## Gateways BYOG (`/api/gateways`) — Auth: admin
+## 🔒 Gateways BYOG (`/api/gateways`) — flag `pagamentos_online` — Auth: admin
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -195,7 +199,7 @@
 
 ---
 
-## Pagamentos Parciais (`/api/pagamentos-parciais`) — Público
+## 🔒 Pagamentos Parciais (`/api/pagamentos-parciais`) — flag `pagamentos_online` — Público
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -203,7 +207,7 @@
 
 ---
 
-## Avaliações (`/api/avaliacoes`) — Público/Admin
+## 🔒 Avaliações (`/api/avaliacoes`) — flag `relacionamento` — Público/Admin
 
 | Método | Rota | Auth | Descrição |
 |--------|------|------|-----------|
@@ -212,7 +216,7 @@
 
 ---
 
-## Cupons (`/api/cupons`) — Misto
+## 🔒 Cupons (`/api/cupons`) — flag `relacionamento` — Misto
 
 | Método | Rota | Auth | Descrição |
 |--------|------|------|-----------|
@@ -224,7 +228,7 @@
 
 ---
 
-## Expedição (`/api/expedicao`) — Auth: admin
+## 🔒 Expedição (`/api/expedicao`) — flag `delivery` — Auth: admin
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -233,7 +237,7 @@
 
 ---
 
-## Transações (`/api/transacoes`) — Auth: admin
+## 🔒 Transações (`/api/transacoes`) — flag `pagamentos_online` — Auth: admin
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -241,7 +245,7 @@
 
 ---
 
-## Delivery / Entregadores (`/api/delivery`) — Misto
+## 🔒 Delivery / Entregadores (`/api/delivery`) — flag `delivery` — Misto
 
 | Método | Rota | Auth | Descrição |
 |--------|------|------|-----------|
@@ -257,7 +261,7 @@
 
 ---
 
-## Automações (`/api/automacoes`) — Auth: admin
+## 🔒 Automações (`/api/automacoes`) — flag `relacionamento` — Auth: admin
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -270,7 +274,7 @@
 
 ---
 
-## CRM (`/api/crm`) — Auth: admin
+## 🔒 CRM (`/api/crm`) — flag `relacionamento` — Auth: admin
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -280,7 +284,7 @@
 
 ---
 
-## Omnichannel (`/api/omnichannel`) — Misto
+## 🔒 Omnichannel (`/api/omnichannel`) — flag `omnichannel` — Misto
 
 | Método | Rota | Auth | Descrição |
 |--------|------|------|-----------|
@@ -306,3 +310,20 @@
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | (ver controller upload) | — | Upload de imagens via Multer |
+
+---
+
+## 🔒 Áreas de Entrega (`/api/areas-entrega`) — flag `delivery`
+
+CRUD de áreas/taxas de entrega do estabelecimento (admin).
+
+---
+
+## Feature Flags (`/api/features`)
+
+| Método | Rota | Auth | Descrição |
+|--------|------|------|-----------|
+| GET | /features | Sim | Estado das flags (monta o menu do painel) |
+| GET | /features/publico | Não | Estado das flags para a loja pública (QR Code) |
+| GET | /superadmin/features | Superadmin | Lista com rótulos |
+| PUT | /superadmin/features/:chave | Superadmin | Liga/desliga um módulo para todos |

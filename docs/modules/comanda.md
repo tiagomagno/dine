@@ -1,5 +1,7 @@
 # Módulo: Comanda
 
+> **Status (2026-12-06):** ✅ **Núcleo do lançamento** — sempre ligado (não depende de feature flag).
+
 > Coração do sistema Dine | 2026-06-30
 
 ---
@@ -122,3 +124,16 @@ sequenceDiagram
 1. O campo `comanda.mesa` (String) está deprecated — usar `mesaId` (FK para Mesa)
 2. Uma comanda não pode ser transferida entre estabelecimentos
 3. Não há histórico de alterações da comanda (apenas dos pedidos)
+4. **Não existe troca de mesa.** A comanda não pode ser movida para outra mesa;
+   ler o QR de outra mesa entra na comanda ativa dela ou abre uma nova, e os
+   pedidos anteriores ficam na mesa antiga. Regra de negócio a definir
+   (ver [ESTADO.md](../ESTADO.md#pendências-antes-de-publicar)).
+5. Quem lê o QR de uma mesa com comanda ativa entra nela sem confirmação.
+6. As rotas `/api/comandas` são públicas, incluindo listar comandas ativas e
+   `PATCH /:id/status` — precisam de proteção antes do lançamento.
+7. Comanda individual (sem mesa) não fica salva no navegador: recarregar a
+   página perde a comanda.
+8. Pagamento no lançamento é **na casa** (garçom/caixa). O "Dividir e pagar"
+   do app do cliente e os pagamentos parciais (`/api/pagamentos-parciais`)
+   ficam atrás da flag `pagamentos_online`, desligada — esse endpoint gravava
+   o pagamento como pago sem passar por gateway.

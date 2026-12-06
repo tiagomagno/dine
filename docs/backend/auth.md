@@ -135,7 +135,7 @@ Os usuários operacionais (garçom, cozinha, bar) podem usar:
 - Senhas hasheadas com `bcryptjs` (salt rounds: 10)
 - JWT assinado com `JWT_SECRET` (deve ter entropia alta)
 - Erros de JWT geram `UnauthorizedError` (401), não expõem detalhes
-- Webhook do Stripe usa `express.raw()` + `STRIPE_WEBHOOK_SECRET` para validação de assinatura
+- ~~Webhook do Stripe~~ — removido em 2026-10 junto com a integração; o novo provedor de cobrança precisará de validação equivalente do webhook
 
 ---
 

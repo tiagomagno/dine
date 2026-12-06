@@ -10,7 +10,7 @@
 Você está fazendo code review de uma mudança no sistema Dine.
 
 ## Contexto do Projeto
-- Backend: Node.js + Express + TypeScript + Prisma + MySQL
+- Backend: Node.js + Express + TypeScript + Prisma 7 + PostgreSQL
 - Frontend: Next.js 14 + TypeScript + Tailwind
 - Sistema multi-tenant: estabelecimentoId é a fronteira de segurança
 
