@@ -39,7 +39,23 @@ module.exports = {
 
                 /* ─── Material Design 3 (mantido) ───────────── */
                 "on-primary-fixed":           "#370d00",
-                "primary":                    "#e9463c",
+                // DEFAULT mantém `bg-primary`/`text-primary`; a escala atende
+                // as telas que usam `primary-50…900` (caixa, reservas, fila,
+                // acesso, menu) — sem ela essas classes não geravam CSS e
+                // botões ficavam brancos sobre branco.
+                "primary": {
+                    DEFAULT: "#e9463c",
+                    50:  "#fdf2f2",
+                    100: "#fce4e3",
+                    200: "#fbcdca",
+                    300: "#f7a8a3",
+                    400: "#f0766e",
+                    500: "#e9463c",
+                    600: "#d22f25",
+                    700: "#b52e25",
+                    800: "#93261f",
+                    900: "#7a241e",
+                },
                 "inverse-primary":            "#b52e25",
                 "surface-tint":               "#e9463c",
                 "inverse-surface":            "#e5e2e1",
