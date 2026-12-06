@@ -31,10 +31,20 @@ const nextConfig = {
     },
     async headers() {
         return [
+            // Clickjacking: nenhuma página pode ser embutida em outro site...
+            {
+                source: '/((?!loja/).*)',
+                headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
+            },
+            // ...exceto a loja, que o próprio painel embute no preview
+            // (/admin/loja). SAMEORIGIN: só o próprio domínio do Dine.
+            {
+                source: '/loja/:path*',
+                headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+            },
             {
                 source: '/(.*)',
                 headers: [
-                    { key: 'X-Frame-Options', value: 'DENY' },
                     { key: 'X-Content-Type-Options', value: 'nosniff' },
                     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
                     { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' }

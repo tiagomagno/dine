@@ -74,7 +74,6 @@ export default function ProdutosPage() {
     const [searchProduto, setSearchProduto] = useState('');
     const [page, setPage] = useState(1);
     const [estabelecimentoId, setEstabelecimentoId] = useState<string>('');
-    const [estabelecimentoSlug, setEstabelecimentoSlug] = useState<string>('');
 
     // Abas — navegação com setas
     const [tabStart, setTabStart] = useState(0);
@@ -227,12 +226,6 @@ export default function ProdutosPage() {
             const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
             const headers = { 'Authorization': `Bearer ${token}` };
 
-            if (estabelecimentoIdFromJwt) {
-                fetch(`${apiUrl}/api/cardapio/estabelecimento/${estabelecimentoIdFromJwt}`)
-                    .then((r) => r.ok ? r.json() : null)
-                    .then((data) => { if (data?.slug) setEstabelecimentoSlug(data.slug); })
-                    .catch(() => {});
-            }
 
             const [catRes, prodRes] = await Promise.allSettled([
                 fetch(`${apiUrl}/api/categorias`, { headers }),
@@ -743,8 +736,7 @@ export default function ProdutosPage() {
 
                 {/* Visualizar Cardápio */}
                 <Link
-                    href={estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '#'}
-                    target="_blank"
+                    href="/admin/loja"
                     className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between group hover:border-[#e9463c]/30 hover:shadow-md transition-all"
                 >
                     <div>

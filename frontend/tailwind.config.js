@@ -109,6 +109,8 @@ module.exports = {
                 body:    ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                 label:   ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                 outfit:  ['Outfit', 'sans-serif'],
+                // Títulos da loja pública (Anton via next/font em app/loja/layout.tsx)
+                loja:    ['var(--font-loja-display)', 'Impact', 'sans-serif'],
             },
             fontWeight: {
                 light:    '300',

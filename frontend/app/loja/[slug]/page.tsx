@@ -4,13 +4,19 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { clienteService } from '@/services/cliente.service';
 import { toast } from 'react-hot-toast';
-import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy, Search, PlayCircle } from 'lucide-react';
+import { ProdutoMidia } from '@/components/loja/ProdutoMidia';
+import { BarraOferta, MenuLoja, HeroLoja, SelosLoja, TituloSecao, CardProduto, Carrossel, RodapeLoja } from '@/components/loja/Vitrine';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
-import { obterStatusHorario } from '@/lib/horario';
+import { obterStatusHorario, obterHorarios } from '@/lib/horario';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 const CORES_PADRAO = '#F26B21';
+const TODAS = '__todas__';
+
+/** Remove acentos e caixa para a busca ("pao" encontra "Pão") */
+const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 type Fase = 'carregando' | 'checkin' | 'catalogo' | 'nao-encontrada';
 
@@ -20,11 +26,16 @@ export default function LojaPage() {
     const router = useRouter();
     const slug = params.slug as string;
     const mesaId = searchParams.get('mesa');
+    // ?preview=1 → o dono vendo a própria loja de dentro do painel: vai direto
+    // ao cardápio, sem abrir comanda, e não envia pedido. Só muda a interface;
+    // criar pedido continua exigindo comanda no backend.
+    const modoPreview = searchParams.get('preview') === '1';
 
     const [fase, setFase] = useState<Fase>('carregando');
     const [estabelecimento, setEstabelecimento] = useState<any>(null);
     const [banners, setBanners] = useState<Array<{ id: string; imagemUrl: string; titulo?: string; subtitulo?: string; cupomCodigo?: string; linkUrl?: string }>>([]);
     const [bannerAtivo, setBannerAtivo] = useState(0);
+    const [destaques, setDestaques] = useState<{ maisPedidos: string[]; avaliacao: { media: number; total: number } | null }>({ maisPedidos: [], avaliacao: null });
     const [mesaInfo, setMesaInfo] = useState<any>(null);
     // Módulos opcionais (delivery, cupom, pagamento online, avaliação) só
     // aparecem quando o superadmin os liga — ver lib/features.ts
@@ -37,7 +48,8 @@ export default function LojaPage() {
     const [cardapio, setCardapio] = useState<any[]>([]);
     const [carrinho, setCarrinho] = useState<any[]>([]);
     const [carregandoCardapio, setCarregandoCardapio] = useState(false);
-    const [activeCategory, setActiveCategory] = useState<string | null>(null);
+    const [activeCategory, setActiveCategory] = useState<string | null>(TODAS);
+    const [busca, setBusca] = useState('');
     const [showCarrinho, setShowCarrinho] = useState(false);
     const [sending, setSending] = useState(false);
     const [pedidoMinimo, setPedidoMinimo] = useState<number | null>(null);
@@ -47,6 +59,7 @@ export default function LojaPage() {
     const [selecoes, setSelecoes] = useState<Record<string, string[]>>({});
     const [ingredientesRemovidosModal, setIngredientesRemovidosModal] = useState<string[]>([]);
     const [observacaoModal, setObservacaoModal] = useState('');
+    const [quantidadeModal, setQuantidadeModal] = useState(1);
 
     // Cupom
     const [cupomInput, setCupomInput] = useState('');
@@ -75,6 +88,12 @@ export default function LojaPage() {
                 setFeatures(flags);
 
                 clienteService.listarBanners(slug).then(setBanners).catch(() => setBanners([]));
+                clienteService.destaquesLoja(slug).then(setDestaques).catch(() => {});
+
+                if (modoPreview) {
+                    setFase('catalogo');
+                    return;
+                }
 
                 if (mesaId) {
                     const info = await clienteService.escanearMesa(est.id, mesaId);
@@ -103,7 +122,7 @@ export default function LojaPage() {
         };
 
         if (slug) iniciar();
-    }, [slug, mesaId]);
+    }, [slug, mesaId, modoPreview]);
 
     // ── Carrossel de banners: avança automaticamente a cada 6s ──
     useEffect(() => {
@@ -121,7 +140,6 @@ export default function LojaPage() {
                 const cardapioData = await clienteService.visualizarCardapio(estabelecimento.id);
                 setCardapio(cardapioData.categorias);
                 setPedidoMinimo(cardapioData.pedidoMinimo);
-                if (cardapioData.categorias.length > 0) setActiveCategory(cardapioData.categorias[0].id);
             } catch (error) {
                 toast.error('Erro ao carregar cardápio');
             } finally {
@@ -189,25 +207,35 @@ export default function LojaPage() {
         adicionaisTotal = 0,
         ingredientesRemovidos: string[] = [],
         observacoes = '',
+        quantidade = 1,
     ) => {
         const temCustomizacao = adicionaisIds.length > 0 || ingredientesRemovidos.length > 0 || !!observacoes;
         setCarrinho(prev => {
             if (!temCustomizacao) {
                 const existing = prev.find(item => item.produtoId === produto.id && !item.adicionaisIds?.length && !item.ingredientesRemovidos?.length && !item.observacoes);
                 if (existing) {
-                    return prev.map(item => item === existing ? { ...item, quantidade: item.quantidade + 1 } : item);
+                    return prev.map(item => item === existing ? { ...item, quantidade: item.quantidade + quantidade } : item);
                 }
             }
-            return [...prev, { produtoId: produto.id, produto, quantidade: 1, adicionaisIds, adicionaisLabels, adicionaisTotal, ingredientesRemovidos, observacoes }];
+            return [...prev, { produtoId: produto.id, produto, quantidade, adicionaisIds, adicionaisLabels, adicionaisTotal, ingredientesRemovidos, observacoes }];
         });
-        toast.success(`Adicionado: ${produto.nome}`, { duration: 1500, icon: '🛒' });
+        toast.success(`Adicionado: ${quantidade > 1 ? `${quantidade}x ` : ''}${produto.nome}`, { duration: 1500, icon: '🛒' });
     };
 
     const abrirModalAdicionais = (produto: any) => {
         setSelecoes({});
         setIngredientesRemovidosModal([]);
         setObservacaoModal('');
+        setQuantidadeModal(1);
         setProdutoModal(produto);
+    };
+
+    // "+" do card: produto sem opção obrigatória entra direto no carrinho;
+    // com opção obrigatória abre o detalhe para escolher.
+    const adicionarRapido = (produto: any) => {
+        const precisaEscolher = (produto.adicionalGrupos ?? []).some((g: any) => g.obrigatorio);
+        if (precisaEscolher) abrirModalAdicionais(produto);
+        else addToCart(produto);
     };
 
     const toggleIngredienteRemovido = (nome: string) => {
@@ -228,7 +256,7 @@ export default function LojaPage() {
 
     const confirmarAdicionais = () => {
         if (!produtoModal) return;
-        for (const grupo of produtoModal.adicionalGrupos) {
+        for (const grupo of produtoModal.adicionalGrupos ?? []) {
             if (grupo.obrigatorio && !(selecoes[grupo.id]?.length)) {
                 toast.error(`Selecione uma opção em "${grupo.nome}"`);
                 return;
@@ -237,7 +265,7 @@ export default function LojaPage() {
         const todosIds: string[] = [];
         const todosLabels: string[] = [];
         let totalAdicionais = 0;
-        for (const grupo of produtoModal.adicionalGrupos) {
+        for (const grupo of produtoModal.adicionalGrupos ?? []) {
             for (const opcaoId of selecoes[grupo.id] ?? []) {
                 const opcao = grupo.opcoes.find((o: any) => o.id === opcaoId);
                 if (opcao) {
@@ -247,7 +275,7 @@ export default function LojaPage() {
                 }
             }
         }
-        addToCart(produtoModal, todosIds, todosLabels, totalAdicionais, ingredientesRemovidosModal, observacaoModal.trim());
+        addToCart(produtoModal, todosIds, todosLabels, totalAdicionais, ingredientesRemovidosModal, observacaoModal.trim(), quantidadeModal);
         setProdutoModal(null);
     };
 
@@ -283,6 +311,11 @@ export default function LojaPage() {
 
     const enviarPedido = async () => {
         if (carrinho.length === 0) return;
+
+        if (modoPreview) {
+            toast('Modo visualização: o pedido não é enviado.', { icon: '👀' });
+            return;
+        }
 
         if (modoDelivery) {
             finalizarParaDelivery();
@@ -398,6 +431,44 @@ export default function LojaPage() {
         : {};
     const corPrimaria = (cfg.corPrimaria as string) || CORES_PADRAO;
     const statusHorario = obterStatusHorario(cfg);
+    const nomeLoja = (cfg.nomeFantasia as string) || estabelecimento?.nome || '';
+    const logoUrl = (cfg.logoUrl as string) || '';
+    const capaUrl = (cfg.capaUrl as string) || '';
+    const iniciaisLoja = nomeLoja.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p: string) => p[0]).join('').toUpperCase() || '?';
+
+    const enderecoLoja = [
+        [cfg.logradouro, cfg.numero].filter(Boolean).join(', '),
+        cfg.bairro,
+        [estabelecimento?.cidade, estabelecimento?.estado].filter(Boolean).join('/'),
+    ].filter(Boolean).join(' — ') || estabelecimento?.endereco || '';
+    const bannerOferta = features.relacionamento ? banners.find(b => !!b.cupomCodigo) : undefined;
+    const chamadaHero = mesaId && comanda?.mesaRelacao
+        ? `Mesa ${comanda.mesaRelacao.numero}${comanda?.nomeCliente ? ` · Olá, ${comanda.nomeCliente}` : ''}`
+        : comanda ? `Olá, ${comanda.nomeCliente}` : 'Cardápio digital';
+    const subtituloHero = modoDelivery
+        ? 'Escolha seus favoritos e receba onde estiver.'
+        : 'Escolha, peça pelo celular e acompanhe tudo por aqui.';
+    const qtdNoCarrinho = (produtoId: string) => carrinho.filter(i => i.produtoId === produtoId).reduce((a, i) => a + i.quantidade, 0);
+
+    // "Mais pedidos" vem das vendas; sem vendas ainda, mostra os marcados como destaque
+    const produtosComCategoria = cardapio.flatMap((cat: any) => cat.produtos.map((p: any) => ({ ...p, __categoriaNome: cat.nome })));
+    const porId = new Map(produtosComCategoria.map((p: any) => [p.id, p]));
+    const maisVendidos = destaques.maisPedidos.map(id => porId.get(id)).filter(Boolean);
+    const vitrineDestaque = maisVendidos.length > 0
+        ? { titulo: 'Mais pedidos', produtos: maisVendidos, porVendas: true }
+        : { titulo: 'Destaques da casa', produtos: produtosComCategoria.filter((p: any) => p.destaque), porVendas: false };
+
+    // Vitrine: categoria escolhida (ou todas) filtrada pela busca
+    const termoBusca = normalizar(busca.trim());
+    const categoriasVisiveis = cardapio
+        .filter(cat => termoBusca || activeCategory === TODAS || activeCategory === cat.id)
+        .map(cat => ({
+            ...cat,
+            produtos: termoBusca
+                ? cat.produtos.filter((p: any) => normalizar(`${p.nome} ${p.descricao ?? ''}`).includes(termoBusca))
+                : cat.produtos,
+        }))
+        .filter(cat => cat.produtos.length > 0);
 
     const copiarCupom = (codigo: string) => {
         navigator.clipboard.writeText(codigo);
@@ -517,201 +588,141 @@ export default function LojaPage() {
     }
 
     return (
-        <div style={{ '--brand': corPrimaria } as React.CSSProperties} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] pb-24">
-            {/* Header */}
-            <div className="bg-white dark:bg-neutral-900 dark:border-b dark:border-neutral-800 sticky top-0 z-20 shadow-sm">
-                <div className="px-4 py-3 flex justify-between items-center">
-                    <div>
-                        <h1 className="font-bold text-gray-900 dark:text-white">
-                            {mesaId && comanda?.mesaRelacao ? `Mesa ${comanda.mesaRelacao.numero}` : estabelecimento?.nome}
-                        </h1>
-                        <p className="text-xs text-gray-500 dark:text-neutral-400">
-                            {comanda ? `Olá, ${comanda.nomeCliente}` : 'Peça já e receba no conforto de onde você está'}
-                        </p>
-                        <div className="flex items-center gap-2 mt-1">
-                            <span className={`text-xs font-medium flex items-center gap-1 ${statusHorario.aberto ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${statusHorario.aberto ? 'bg-green-500' : 'bg-red-500'}`} />
-                                {statusHorario.texto}
-                            </span>
-                            {statusHorario.aberto && !!cfg.tempoMedioEntrega && (
-                                <span className="text-xs text-gray-400 dark:text-neutral-500 flex items-center gap-1">
-                                    <Clock className="w-3 h-3" /> {String(cfg.tempoMedioEntrega)} min
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    {comanda && (
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setShowCarrinho(!showCarrinho)}
-                                className="relative p-2 rounded-full bg-[var(--brand)]/10 text-[var(--brand)]"
-                            >
-                                <Receipt className="w-6 h-6" />
-                                {comanda.pedidos?.length > 0 && (
-                                    <span className="absolute -top-1 -right-1 bg-green-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-                                        {comanda.pedidos.length}
-                                    </span>
-                                )}
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                {/* Categorias Tabs */}
-                <div className="flex overflow-x-auto gap-2 px-4 pb-3 scrollbar-hide">
-                    {cardapio.map(cat => (
-                        <button
-                            key={cat.id}
-                            onClick={() => setActiveCategory(cat.id)}
-                            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${activeCategory === cat.id
-                                ? 'bg-[var(--brand)] text-white shadow-md'
-                                : 'bg-white dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-neutral-700'
-                                }`}
-                        >
-                            {cat.nome}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* Carrossel de Banners */}
-            {banners.length > 0 && (
-                <div className="relative w-full h-48 sm:h-64 overflow-hidden group">
-                    {banners.map((banner, i) => (
-                        <div
-                            key={banner.id}
-                            className={`absolute inset-0 transition-opacity duration-500 ${i === bannerAtivo ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-                        >
-                            <img src={banner.imagemUrl} alt={banner.titulo || estabelecimento?.nome} className="absolute inset-0 w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
-                                {banner.titulo && (
-                                    <h2 className="text-white text-xl sm:text-2xl font-extrabold drop-shadow-sm mb-1">{banner.titulo}</h2>
-                                )}
-                                {banner.subtitulo && (
-                                    <p className="text-white/90 text-sm mb-2 drop-shadow-sm">{banner.subtitulo}</p>
-                                )}
-                                {banner.cupomCodigo && features.relacionamento && (
-                                    <button
-                                        onClick={() => copiarCupom(banner.cupomCodigo!)}
-                                        className="inline-flex items-center gap-2 bg-[var(--brand)] text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg"
-                                    >
-                                        <Copy className="w-4 h-4" /> Cupom {banner.cupomCodigo}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    ))}
-
-                    {banners.length > 1 && (
-                        <>
-                            <button
-                                onClick={() => setBannerAtivo(i => (i - 1 + banners.length) % banners.length)}
-                                className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                                aria-label="Banner anterior"
-                            >
-                                ‹
-                            </button>
-                            <button
-                                onClick={() => setBannerAtivo(i => (i + 1) % banners.length)}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                                aria-label="Próximo banner"
-                            >
-                                ›
-                            </button>
-                            <div className="absolute bottom-2 inset-x-0 flex items-center justify-center gap-1.5">
-                                {banners.map((_, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => setBannerAtivo(i)}
-                                        aria-label={`Ir para banner ${i + 1}`}
-                                        className={`h-1.5 rounded-full transition-all ${i === bannerAtivo ? 'w-5 bg-white' : 'w-1.5 bg-white/50'}`}
-                                    />
-                                ))}
-                            </div>
-                        </>
-                    )}
+        <div style={{ '--brand': corPrimaria } as React.CSSProperties} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] pb-24 lg:pb-0">
+            {modoPreview && (
+                <div className="bg-amber-100 text-amber-900 text-xs font-semibold text-center px-4 py-2">
+                    Modo visualização — é assim que o cliente vê sua loja. Pedidos não são enviados.
                 </div>
             )}
+            {bannerOferta && <BarraOferta banner={bannerOferta} onCopiar={copiarCupom} />}
 
-            {/* Conteúdo: lista de produtos + carrinho lateral fixo no desktop */}
-            <div className="lg:flex lg:items-start lg:gap-6 lg:px-4 lg:py-4">
-                {/* Lista de Produtos */}
-                <div className="px-4 py-4 lg:px-0 lg:py-0 space-y-6 lg:flex-1 lg:min-w-0">
-                    {cardapio.map(cat => (
-                        <div key={cat.id} id={cat.id} className={activeCategory === cat.id ? 'block' : 'hidden'}>
-                            <h2 className="font-bold text-lg text-gray-800 dark:text-white mb-3">{cat.nome}</h2>
-                            <div className="space-y-4">
-                                {cat.produtos.map((prod: any) => (
-                                    <div key={prod.id} className="bg-white dark:bg-neutral-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-neutral-800 flex gap-4">
-                                        {prod.imagemUrl && (
-                                            <div className="w-24 h-24 bg-gray-100 dark:bg-neutral-800 rounded-lg shrink-0 overflow-hidden">
-                                                <img src={prod.imagemUrl} alt={prod.nome} className="w-full h-full object-cover" />
-                                            </div>
-                                        )}
-                                        <div className="flex-1 flex flex-col justify-between">
-                                            <div>
-                                                <h3 className="font-bold text-gray-900 dark:text-white leading-tight mb-1">{prod.nome}</h3>
-                                                <p className="text-gray-500 dark:text-neutral-400 text-xs line-clamp-2">{prod.descricao}</p>
-                                            </div>
-                                            <div className="flex justify-between items-end mt-2">
-                                                <div className="font-bold text-[var(--brand)] text-lg">
-                                                    {formatBRL(Number(prod.precoPromocional || prod.preco))}
-                                                    {prod.precoPromocional && (
-                                                        <span className="text-gray-400 dark:text-neutral-500 text-xs line-through ml-2">
-                                                            {formatBRL(Number(prod.preco))}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <button
-                                                    onClick={() => abrirModalAdicionais(prod)}
-                                                    className="bg-[var(--brand)]/10 text-[var(--brand)] p-2 rounded-lg hover:bg-[var(--brand)]/20 transition-colors"
-                                                >
-                                                    <Plus className="w-5 h-5" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    ))}
-                </div>
+            <MenuLoja
+                nomeLoja={nomeLoja}
+                logoUrl={logoUrl}
+                iniciais={iniciaisLoja}
+                aberto={statusHorario.aberto}
+                textoStatus={statusHorario.texto}
+                tempoMedio={cfg.tempoMedioEntrega ? String(cfg.tempoMedioEntrega) : undefined}
+                itensSacola={cartCount}
+                totalSacola={cartTotal}
+                onAbrirSacola={() => setShowCarrinho(true)}
+                comandaPedidos={comanda?.pedidos?.length}
+                onAbrirComanda={comanda ? () => setShowCarrinho(true) : undefined}
+            />
 
-                {/* Carrinho lateral fixo (desktop) */}
-                <aside className="hidden lg:block lg:w-96 lg:shrink-0 lg:sticky lg:top-24">
-                    <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-gray-100 dark:border-neutral-800 shadow-sm flex flex-col max-h-[calc(100vh-7rem)]">
-                        <div className="p-4 border-b border-gray-100 dark:border-neutral-800">
-                            <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                                <ShoppingCart className="w-5 h-5 text-[var(--brand)]" />
-                                Seu Pedido
-                            </h2>
-                        </div>
-                        <div className="overflow-y-auto p-4 flex-1 space-y-4">
-                            <CartItemsList
-                                carrinho={carrinho} comanda={comanda} formatBRL={formatBRL}
-                                updateQuantity={updateQuantity} removeItem={removeItem}
-                                onDividirConta={features.pagamentos_online ? () => setShowPaymentModal(true) : undefined}
-                            />
-                        </div>
-                        <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 rounded-b-2xl">
-                            <CartFooter
-                                comanda={comanda} cupomInput={cupomInput} setCupomInput={setCupomInput}
-                                cupomAplicado={cupomAplicado} setCupomAplicado={setCupomAplicado}
-                                aplicarCupom={aplicarCupom} validandoCupom={validandoCupom}
-                                mostrarCupom={features.relacionamento}
-                                abaixoDoMinimo={abaixoDoMinimo} pedidoMinimo={pedidoMinimo} faltaParaMinimo={faltaParaMinimo}
-                                cartTotal={cartTotal} formatBRL={formatBRL} enviarPedido={enviarPedido}
-                                sending={sending} carrinho={carrinho} modoDelivery={modoDelivery}
-                            />
-                        </div>
+            <HeroLoja
+                banners={banners}
+                ativo={bannerAtivo}
+                onSelecionar={setBannerAtivo}
+                nomeLoja={nomeLoja}
+                capaUrl={capaUrl}
+                chamada={chamadaHero}
+                subtitulo={subtituloHero}
+                mostrarCupom={features.relacionamento}
+                onCopiarCupom={copiarCupom}
+                selos={
+                    <SelosLoja
+                        avaliacao={destaques.avaliacao}
+                        aberto={statusHorario.aberto}
+                        textoStatus={statusHorario.texto}
+                        tempoMedio={cfg.tempoMedioEntrega ? String(cfg.tempoMedioEntrega) : undefined}
+                    />
+                }
+            />
+
+            {/* ── Categorias + busca (fixo abaixo do menu) ── */}
+            <div id="cardapio" className="sticky top-16 z-20 scroll-mt-16 bg-gray-50/95 dark:bg-[#0e0e0e]/95 backdrop-blur border-b border-gray-200 dark:border-white/10">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center gap-3">
+                    <div className="flex overflow-x-auto gap-2 scrollbar-hide md:flex-1 -mx-4 px-4 md:mx-0 md:px-0">
+                        {[{ id: TODAS, nome: 'Todos' }, ...cardapio].map(cat => (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveCategory(cat.id)}
+                                className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-semibold transition-colors ${activeCategory === cat.id
+                                    ? 'bg-[var(--brand)] text-white shadow-md'
+                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10 hover:border-[var(--brand)]'
+                                    }`}
+                            >
+                                {cat.nome}
+                            </button>
+                        ))}
                     </div>
-                </aside>
+                    <div className="relative md:w-72 shrink-0">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input
+                            type="search"
+                            value={busca}
+                            onChange={e => setBusca(e.target.value)}
+                            placeholder="Buscar no cardápio..."
+                            className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)]"
+                        />
+                    </div>
+                </div>
             </div>
+
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-14">
+                {/* Mais pedidos (cálculo automático) — ou destaques da casa enquanto não há vendas */}
+                {vitrineDestaque.produtos.length > 0 && !termoBusca && activeCategory === TODAS && (
+                    <section>
+                        <TituloSecao sobretitulo="Os favoritos da casa" titulo={vitrineDestaque.titulo} />
+                        <Carrossel>
+                            {vitrineDestaque.produtos.map((prod: any, i: number) => (
+                                <CardProduto
+                                    key={prod.id}
+                                    className="w-[72%] sm:w-64 lg:w-72 shrink-0 snap-start"
+                                    produto={prod}
+                                    categoriaNome={prod.__categoriaNome}
+                                    etiqueta={vitrineDestaque.porVendas && i < 3 ? 'Mais pedido' : undefined}
+                                    quantidade={qtdNoCarrinho(prod.id)}
+                                    onAbrir={() => abrirModalAdicionais(prod)}
+                                    onAdicionar={() => adicionarRapido(prod)}
+                                />
+                            ))}
+                        </Carrossel>
+                    </section>
+                )}
+
+                {categoriasVisiveis.length === 0 && (
+                    <div className="text-center py-16">
+                        <Search className="w-10 h-10 text-gray-300 dark:text-neutral-700 mx-auto mb-3" />
+                        <p className="text-gray-500 dark:text-neutral-400 text-sm">
+                            {busca ? `Nenhum produto encontrado para "${busca}"` : 'Nenhum produto disponível no momento'}
+                        </p>
+                    </div>
+                )}
+
+                {categoriasVisiveis.map(cat => (
+                    <section key={cat.id}>
+                        <TituloSecao
+                            sobretitulo={termoBusca ? 'Resultado da busca' : 'Cardápio'}
+                            titulo={cat.nome}
+                            lateral={<span className="text-xs text-gray-400 dark:text-neutral-500 shrink-0">{cat.produtos.length} {cat.produtos.length === 1 ? 'item' : 'itens'}</span>}
+                        />
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                            {cat.produtos.map((prod: any) => (
+                                <CardProduto
+                                    key={prod.id}
+                                    produto={prod}
+                                    quantidade={qtdNoCarrinho(prod.id)}
+                                    onAbrir={() => abrirModalAdicionais(prod)}
+                                    onAdicionar={() => adicionarRapido(prod)}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                ))}
+            </main>
+
+            <RodapeLoja
+                nomeLoja={nomeLoja}
+                endereco={enderecoLoja}
+                telefone={estabelecimento?.telefone}
+                horarios={obterHorarios(cfg)}
+            />
 
             {/* Bottom Floating Cart (mobile) */}
             {carrinho.length > 0 && !showCarrinho && (
-                <div className="fixed bottom-4 left-4 right-4 z-30 lg:hidden">
+                <div className="fixed bottom-4 left-4 right-20 z-30 lg:hidden" /* right-20: livre p/ o botão do WhatsApp */>
                     <button
                         onClick={() => setShowCarrinho(true)}
                         className="w-full bg-[var(--brand)] text-white p-4 rounded-xl shadow-lg flex justify-between items-center"
@@ -720,17 +731,17 @@ export default function LojaPage() {
                             <div className="bg-black/20 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">
                                 {cartCount}
                             </div>
-                            <span className="font-semibold">Ver Carrinho</span>
+                            <span className="font-semibold">Ver sacola</span>
                         </div>
                         <span className="font-bold text-lg">{formatBRL(cartTotal)}</span>
                     </button>
                 </div>
             )}
 
-            {/* Modal/Drawer Carrinho (mobile) */}
+            {/* Sacola: gaveta de baixo no celular, painel lateral no computador */}
             {showCarrinho && (
-                <div className="fixed inset-0 z-40 bg-gray-900 bg-opacity-50 flex flex-col justify-end lg:hidden">
-                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl max-h-[90vh] flex flex-col shadow-xl animate-slide-up">
+                <div className="fixed inset-0 z-40 bg-gray-900/60 flex flex-col justify-end lg:flex-row lg:justify-end" onClick={() => setShowCarrinho(false)}>
+                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl lg:rounded-none max-h-[90vh] lg:max-h-none lg:h-full lg:w-[420px] flex flex-col shadow-xl animate-slide-up" onClick={e => e.stopPropagation()}>
                         <div className="p-4 border-b border-gray-100 dark:border-neutral-800 flex justify-between items-center">
                             <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                                 <ShoppingCart className="w-5 h-5 text-[var(--brand)]" />
@@ -749,7 +760,7 @@ export default function LojaPage() {
                             />
                         </div>
 
-                        <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 rounded-t-2xl">
+                        <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 rounded-t-2xl lg:rounded-none">
                             <CartFooter
                                 comanda={comanda} cupomInput={cupomInput} setCupomInput={setCupomInput}
                                 cupomAplicado={cupomAplicado} setCupomAplicado={setCupomAplicado}
@@ -764,21 +775,47 @@ export default function LojaPage() {
                 </div>
             )}
 
-            {/* Modal Adicionais */}
+            {/* Detalhe do produto: vídeo/foto + descrição + personalização */}
             {produtoModal && (
-                <div className="fixed inset-0 z-50 bg-gray-900 bg-opacity-70 flex flex-col justify-end">
-                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl max-h-[90vh] flex flex-col shadow-xl">
-                        <div className="p-4 border-b border-gray-100 dark:border-neutral-800 flex justify-between items-center">
-                            <div>
-                                <h2 className="text-lg font-bold text-gray-900 dark:text-white">{produtoModal.nome}</h2>
-                                <p className="text-sm text-gray-500 dark:text-neutral-400">Personalize seu pedido</p>
-                            </div>
-                            <button onClick={() => setProdutoModal(null)} className="bg-gray-100 dark:bg-neutral-800 p-2 rounded-full">
-                                <X className="w-5 h-5 text-gray-500 dark:text-neutral-400" />
-                            </button>
+                <div
+                    className="fixed inset-0 z-50 bg-gray-900/70 flex flex-col justify-end md:items-center md:justify-center md:p-6"
+                    onClick={() => setProdutoModal(null)}
+                >
+                    <div
+                        className="relative bg-white dark:bg-neutral-900 rounded-t-3xl md:rounded-3xl w-full md:max-w-4xl max-h-[92vh] md:max-h-[85vh] flex flex-col md:flex-row overflow-hidden shadow-2xl"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <button
+                            onClick={() => setProdutoModal(null)}
+                            aria-label="Fechar"
+                            className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md text-white flex items-center justify-center"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
+
+                        {/* Mídia: vídeo vertical (9:16) no computador; faixa no celular */}
+                        <div className="w-full md:w-[42%] shrink-0 bg-gray-100 dark:bg-neutral-800 h-56 sm:h-72 md:h-auto md:aspect-[9/16] md:max-h-[85vh]">
+                            <ProdutoMidia produto={produtoModal} />
                         </div>
 
-                        <div className="overflow-y-auto p-4 flex-1 space-y-5">
+                        <div className="flex-1 min-h-0 flex flex-col">
+                        <div className="overflow-y-auto p-5 md:p-7 flex-1 space-y-5">
+                            <div>
+                                {produtoModal.categoria?.nome && (
+                                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[var(--brand)] mb-1">{produtoModal.categoria.nome}</span>
+                                )}
+                                <h2 className="font-loja uppercase text-3xl sm:text-4xl leading-none text-gray-900 dark:text-white pr-10">{produtoModal.nome}</h2>
+                                <div className="flex items-baseline gap-2 mt-1">
+                                    <span className="text-xl font-black text-[var(--brand)]">{formatBRL(Number(produtoModal.precoPromocional || produtoModal.preco))}</span>
+                                    {produtoModal.precoPromocional && (
+                                        <span className="text-sm text-gray-400 line-through">{formatBRL(Number(produtoModal.preco))}</span>
+                                    )}
+                                </div>
+                                {produtoModal.descricao && (
+                                    <p className="text-sm text-gray-600 dark:text-neutral-400 leading-relaxed mt-3">{produtoModal.descricao}</p>
+                                )}
+                            </div>
+
                             {produtoModal.ingredientes?.length > 0 && (
                                 <div>
                                     <h3 className="font-bold text-gray-800 dark:text-white mb-2">Ingredientes</h3>
@@ -803,7 +840,7 @@ export default function LojaPage() {
                                 </div>
                             )}
 
-                            {produtoModal.adicionalGrupos.map((grupo: any) => {
+                            {(produtoModal.adicionalGrupos ?? []).map((grupo: any) => {
                                 const selecionados = selecoes[grupo.id] ?? [];
                                 return (
                                     <div key={grupo.id}>
@@ -856,7 +893,7 @@ export default function LojaPage() {
 
                         <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900">
                             {(() => {
-                                const totalAdic = produtoModal.adicionalGrupos.flatMap((g: any) =>
+                                const totalAdic = (produtoModal.adicionalGrupos ?? []).flatMap((g: any) =>
                                     (selecoes[g.id] ?? []).map((id: string) => {
                                         const op = g.opcoes.find((o: any) => o.id === id);
                                         return Number(op?.preco ?? 0);
@@ -864,18 +901,27 @@ export default function LojaPage() {
                                 ).reduce((s: number, v: number) => s + v, 0);
                                 const precoBase = Number(produtoModal.precoPromocional || produtoModal.preco);
                                 return (
-                                    <div className="flex justify-between items-center mb-3">
-                                        <span className="text-gray-600 dark:text-neutral-400 font-medium">Total do item</span>
-                                        <span className="font-bold text-lg text-gray-900 dark:text-white">{formatBRL(precoBase + totalAdic)}</span>
+                                    <div className="flex items-center gap-3">
+                                        <div className="flex items-center bg-white dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl">
+                                            <button onClick={() => setQuantidadeModal(q => Math.max(1, q - 1))} aria-label="Diminuir quantidade" className="w-10 h-12 flex items-center justify-center text-gray-600 dark:text-neutral-300">
+                                                <Minus className="w-4 h-4" />
+                                            </button>
+                                            <span className="w-6 text-center font-bold text-gray-900 dark:text-white">{quantidadeModal}</span>
+                                            <button onClick={() => setQuantidadeModal(q => Math.min(99, q + 1))} aria-label="Aumentar quantidade" className="w-10 h-12 flex items-center justify-center text-gray-600 dark:text-neutral-300">
+                                                <Plus className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                        <button
+                                            onClick={confirmarAdicionais}
+                                            className="flex-1 h-12 bg-[var(--brand)] text-white px-4 rounded-xl font-bold hover:opacity-90 transition active:scale-95 flex items-center justify-between gap-2"
+                                        >
+                                            <span>Adicionar</span>
+                                            <span>{formatBRL((precoBase + totalAdic) * quantidadeModal)}</span>
+                                        </button>
                                     </div>
                                 );
                             })()}
-                            <button
-                                onClick={confirmarAdicionais}
-                                className="w-full bg-[var(--brand)] text-white py-4 rounded-xl font-bold text-base hover:opacity-90 transition-colors active:scale-95"
-                            >
-                                Adicionar ao Pedido
-                            </button>
+                        </div>
                         </div>
                     </div>
                 </div>

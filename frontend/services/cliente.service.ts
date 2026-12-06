@@ -7,7 +7,13 @@ import api from '@/lib/api';
 export const clienteService = {
     resolverLoja: async (slug: string) => {
         const response = await api.get(`/cardapio/loja/${slug}`);
-        return response.data as { id: string; nome: string; telefone: string | null; configuracoes: Record<string, unknown> };
+        return response.data as { id: string; nome: string; telefone: string | null; endereco?: string | null; cidade?: string | null; estado?: string | null; configuracoes: Record<string, unknown> };
+    },
+
+    /** "Mais pedidos" (ids) e selo de nota (null abaixo de 5 avaliações) */
+    destaquesLoja: async (slug: string) => {
+        const response = await api.get(`/cardapio/loja/${slug}/destaques`);
+        return response.data as { maisPedidos: string[]; avaliacao: { media: number; total: number } | null };
     },
 
     listarBanners: async (slug: string) => {
