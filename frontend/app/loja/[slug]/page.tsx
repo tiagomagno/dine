@@ -8,6 +8,7 @@ import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { obterStatusHorario } from '@/lib/horario';
+import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 const CORES_PADRAO = '#F26B21';
 
@@ -25,6 +26,9 @@ export default function LojaPage() {
     const [banners, setBanners] = useState<Array<{ id: string; imagemUrl: string; titulo?: string; subtitulo?: string; cupomCodigo?: string; linkUrl?: string }>>([]);
     const [bannerAtivo, setBannerAtivo] = useState(0);
     const [mesaInfo, setMesaInfo] = useState<any>(null);
+    // Módulos opcionais (delivery, cupom, pagamento online, avaliação) só
+    // aparecem quando o superadmin os liga — ver lib/features.ts
+    const [features, setFeatures] = useState<Record<FeatureKey, boolean>>(DEFAULT_FEATURES);
     const [comanda, setComanda] = useState<any>(null);
     const [modoDelivery, setModoDelivery] = useState(false);
     const [checkinForm, setCheckinForm] = useState({ nome: '', telefone: '' });
@@ -63,8 +67,12 @@ export default function LojaPage() {
     useEffect(() => {
         const iniciar = async () => {
             try {
-                const est = await clienteService.resolverLoja(slug);
+                const [est, flags] = await Promise.all([
+                    clienteService.resolverLoja(slug),
+                    fetchFeatureFlagsPublicas(),
+                ]);
                 setEstabelecimento(est);
+                setFeatures(flags);
 
                 clienteService.listarBanners(slug).then(setBanners).catch(() => setBanners([]));
 
@@ -82,7 +90,7 @@ export default function LojaPage() {
                 }
 
                 const cfg = (est.configuracoes && typeof est.configuracoes === 'object') ? est.configuracoes as Record<string, unknown> : {};
-                if (cfg.aceitaDelivery === true) {
+                if (cfg.aceitaDelivery === true && flags.delivery) {
                     setModoDelivery(true);
                     setFase('catalogo');
                 } else {
@@ -583,7 +591,7 @@ export default function LojaPage() {
                                 {banner.subtitulo && (
                                     <p className="text-white/90 text-sm mb-2 drop-shadow-sm">{banner.subtitulo}</p>
                                 )}
-                                {banner.cupomCodigo && (
+                                {banner.cupomCodigo && features.relacionamento && (
                                     <button
                                         onClick={() => copiarCupom(banner.cupomCodigo!)}
                                         className="inline-flex items-center gap-2 bg-[var(--brand)] text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg"
@@ -683,7 +691,7 @@ export default function LojaPage() {
                             <CartItemsList
                                 carrinho={carrinho} comanda={comanda} formatBRL={formatBRL}
                                 updateQuantity={updateQuantity} removeItem={removeItem}
-                                onDividirConta={() => setShowPaymentModal(true)}
+                                onDividirConta={features.pagamentos_online ? () => setShowPaymentModal(true) : undefined}
                             />
                         </div>
                         <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 rounded-b-2xl">
@@ -691,6 +699,7 @@ export default function LojaPage() {
                                 comanda={comanda} cupomInput={cupomInput} setCupomInput={setCupomInput}
                                 cupomAplicado={cupomAplicado} setCupomAplicado={setCupomAplicado}
                                 aplicarCupom={aplicarCupom} validandoCupom={validandoCupom}
+                                mostrarCupom={features.relacionamento}
                                 abaixoDoMinimo={abaixoDoMinimo} pedidoMinimo={pedidoMinimo} faltaParaMinimo={faltaParaMinimo}
                                 cartTotal={cartTotal} formatBRL={formatBRL} enviarPedido={enviarPedido}
                                 sending={sending} carrinho={carrinho} modoDelivery={modoDelivery}
@@ -736,7 +745,7 @@ export default function LojaPage() {
                             <CartItemsList
                                 carrinho={carrinho} comanda={comanda} formatBRL={formatBRL}
                                 updateQuantity={updateQuantity} removeItem={removeItem}
-                                onDividirConta={() => setShowPaymentModal(true)}
+                                onDividirConta={features.pagamentos_online ? () => setShowPaymentModal(true) : undefined}
                             />
                         </div>
 
@@ -745,6 +754,7 @@ export default function LojaPage() {
                                 comanda={comanda} cupomInput={cupomInput} setCupomInput={setCupomInput}
                                 cupomAplicado={cupomAplicado} setCupomAplicado={setCupomAplicado}
                                 aplicarCupom={aplicarCupom} validandoCupom={validandoCupom}
+                                mostrarCupom={features.relacionamento}
                                 abaixoDoMinimo={abaixoDoMinimo} pedidoMinimo={pedidoMinimo} faltaParaMinimo={faltaParaMinimo}
                                 cartTotal={cartTotal} formatBRL={formatBRL} enviarPedido={enviarPedido}
                                 sending={sending} carrinho={carrinho} modoDelivery={modoDelivery}
@@ -987,7 +997,7 @@ export default function LojaPage() {
 function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeItem, onDividirConta }: {
     carrinho: any[]; comanda: any; formatBRL: (v: number) => string;
     updateQuantity: (produtoId: string, delta: number) => void; removeItem: (produtoId: string) => void;
-    onDividirConta: () => void;
+    onDividirConta?: () => void;
 }) {
     return (
         <>
@@ -1046,12 +1056,18 @@ function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeIte
                             {formatBRL(Number(comanda.totalAcumulado))}
                         </span>
                     </div>
-                    <button
-                        onClick={onDividirConta}
-                        className="w-full bg-[var(--brand)]/10 text-[var(--brand)] py-3 rounded-xl font-bold mb-2 hover:bg-[var(--brand)]/20 transition-colors"
-                    >
-                        Dividir e Pagar Conta
-                    </button>
+                    {onDividirConta ? (
+                        <button
+                            onClick={onDividirConta}
+                            className="w-full bg-[var(--brand)]/10 text-[var(--brand)] py-3 rounded-xl font-bold mb-2 hover:bg-[var(--brand)]/20 transition-colors"
+                        >
+                            Dividir e Pagar Conta
+                        </button>
+                    ) : (
+                        <p className="text-sm text-gray-500 dark:text-neutral-400 text-center">
+                            O pagamento é feito no estabelecimento. Para fechar a conta, chame o garçom.
+                        </p>
+                    )}
                 </div>
             )}
         </>
@@ -1059,21 +1075,21 @@ function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeIte
 }
 
 function CartFooter({
-    comanda, cupomInput, setCupomInput, cupomAplicado, setCupomAplicado, aplicarCupom, validandoCupom,
+    comanda, cupomInput, setCupomInput, cupomAplicado, setCupomAplicado, aplicarCupom, validandoCupom, mostrarCupom,
     abaixoDoMinimo, pedidoMinimo, faltaParaMinimo, cartTotal, formatBRL, enviarPedido, sending, carrinho, modoDelivery,
 }: {
     comanda: any; cupomInput: string; setCupomInput: (v: string) => void;
     cupomAplicado: { codigo: string; desconto: number; mensagem: string } | null;
     setCupomAplicado: (v: { codigo: string; desconto: number; mensagem: string } | null) => void;
-    aplicarCupom: () => void; validandoCupom: boolean;
+    aplicarCupom: () => void; validandoCupom: boolean; mostrarCupom: boolean;
     abaixoDoMinimo: boolean; pedidoMinimo: number | null; faltaParaMinimo: number;
     cartTotal: number; formatBRL: (v: number) => string; enviarPedido: () => void;
     sending: boolean; carrinho: any[]; modoDelivery: boolean;
 }) {
     return (
         <>
-            {/* Cupom (apenas quando já existe comanda: mesa/individual) */}
-            {comanda && (
+            {/* Cupom (apenas quando já existe comanda: mesa/individual e módulo de relacionamento ligado) */}
+            {comanda && mostrarCupom && (
                 !cupomAplicado ? (
                     <div className="flex gap-2 mb-3">
                         <input

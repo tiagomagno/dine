@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import PainelSidebar from '../PainelSidebar';
+import { DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
+
+// Estrutura completa do menu: todos os módulos opcionais ligados.
+const TODOS_LIGADOS = Object.fromEntries(
+    Object.keys(DEFAULT_FEATURES).map((k) => [k, true]),
+) as Record<FeatureKey, boolean>;
 
 vi.mock('next/navigation', () => ({
     usePathname: () => '/admin/dashboard',
@@ -29,7 +35,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('mostra as 5 seções: Vendas, Produção, Relacionamento, Gestão (+ Dashboard solto no topo) @spec:AC-026', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Visão geral')).toBeInTheDocument();
         expect(screen.getByText('Vendas')).toBeInTheDocument();
@@ -47,7 +53,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('agrupa Vendas com Pedidos, Cardápio Online, Mesas e QR Code, Reservas, Fila de Espera e Garçom @spec:AC-026', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Pedidos')).toBeInTheDocument();
         expect(screen.getByText('Cardápio Online')).toBeInTheDocument();
@@ -58,7 +64,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('agrupa Produção com Cozinha, Bar, Sobremesas e Expedição @spec:AC-026', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Cozinha')).toBeInTheDocument();
         expect(screen.getByText('Bar')).toBeInTheDocument();
@@ -67,7 +73,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('agrupa Gestão com Relatórios, Estabelecimentos, Usuários, Caixa, Pagamentos e Configurações @spec:AC-026', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Relatórios')).toBeInTheDocument();
         expect(screen.getByText('Estabelecimentos')).toBeInTheDocument();
@@ -78,7 +84,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('não existe mais item de menu "Produtos" — só "Cardápio Online" (mesma rota /admin/produtos) @spec:AC-027', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.queryByText('Produtos')).not.toBeInTheDocument();
         const link = screen.getByText('Cardápio Online').closest('a');
@@ -86,12 +92,29 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
     });
 
     it('Área de Entrega, Canais de Venda, Automações e Banners não aparecem mais como itens de menu próprios', () => {
-        render(<PainelSidebar />);
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.queryByText('Área de Entrega')).not.toBeInTheDocument();
         expect(screen.queryByText('Canais de Venda')).not.toBeInTheDocument();
         expect(screen.queryByText('Automações')).not.toBeInTheDocument();
         expect(screen.queryByText('Banners')).not.toBeInTheDocument();
         expect(screen.getByText('Campanhas')).toBeInTheDocument();
+    });
+
+    it('no lançamento (flags padrão) esconde delivery, relacionamento, pagamentos online e multi-loja, mantendo o núcleo', () => {
+        render(<PainelSidebar />);
+
+        // núcleo sempre visível
+        for (const item of ['Pedidos', 'Cardápio Online', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
+            expect(screen.getByText(item)).toBeInTheDocument();
+        }
+        // opcionais ligados por padrão
+        expect(screen.getByText('Reservas')).toBeInTheDocument();
+        expect(screen.getByText('Fila de Espera')).toBeInTheDocument();
+        // opcionais desligados por padrão
+        for (const item of ['Expedição', 'Clientes (CRM)', 'Cupons', 'Campanhas', 'Avaliações', 'Pagamentos', 'Estabelecimentos']) {
+            expect(screen.queryByText(item)).not.toBeInTheDocument();
+        }
+        expect(screen.queryByText('Relacionamento')).not.toBeInTheDocument();
     });
 });

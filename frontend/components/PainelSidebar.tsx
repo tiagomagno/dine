@@ -101,7 +101,6 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
             }) }
             : block))
         .filter((block) => !('items' in block) || (block.items ?? []).length > 0);
-    const producaoHabilitada = features.producao;
     const [badges, setBadges] = useState<{ cozinha: number; bar: number; sobremesas: number }>({ cozinha: 0, bar: 0, sobremesas: 0 });
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
 
@@ -111,7 +110,6 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     };
 
     useEffect(() => {
-        if (!producaoHabilitada) return;
         const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
         const token = localStorage.getItem('token');
         if (!token) return;
@@ -133,7 +131,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
         carregarBadges();
         const poll = setInterval(carregarBadges, 20000);
         return () => clearInterval(poll);
-    }, [producaoHabilitada]);
+    }, []);
 
     const badgeFor = (key?: 'cozinha' | 'bar' | 'sobremesas') => (key ? badges[key] : 0);
 
