@@ -32,7 +32,8 @@ export const listarComandas = asyncHandler(async (req: AuthRequest, res: Respons
         include: {
             mesaRelacao: true,
             pedidos: {
-                include: { itens: true },
+                // A tela do garçom mostra "2x Chope" — precisa do nome do produto
+                include: { itens: { include: { produto: { select: { id: true, nome: true } } } } },
             },
         },
         orderBy: { createdAt: 'desc' },

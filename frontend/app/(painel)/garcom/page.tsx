@@ -268,7 +268,7 @@ export default function GarcomPage() {
                                                         pedido.status === 'preparando' ? 'bg-yellow-500' :
                                                             'bg-gray-400'
                                                         }`}></span>
-                                                    {pedido.itens.map(i => `${i.quantidade}x ${i.produto.nome}`).join(', ')}
+                                                    {pedido.itens.map(i => `${i.quantidade}x ${i.produto?.nome ?? 'Item'}`).join(', ')}
                                                 </div>
                                             ))}
                                             {comanda.pedidos.length > 3 && (
