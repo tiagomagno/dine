@@ -1,3 +1,7 @@
+// Carrega o .env aqui (e não só em app.ts): com imports ESM, este módulo é
+// avaliado antes do dotenv.config() de app.ts, e o PrismaPg lê DATABASE_URL
+// na criação. Em produção as variáveis já vêm do ambiente e isto é no-op.
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
