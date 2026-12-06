@@ -1121,7 +1121,7 @@ export default function BoasVindasPage() {
                     const data = await response.json();
                     setUser(data);
 
-                    const est = data.estabelecimento || {};
+                    const est = data.workspaces?.[0]?.estabelecimento || data.estabelecimento || {};
                     let cfg: any = {};
                     try {
                         cfg = typeof est.configuracoes === 'string' ? JSON.parse(est.configuracoes) : (est.configuracoes || {});
