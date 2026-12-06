@@ -3,7 +3,7 @@
 import { api } from '@/services/api';
 
 import { MetricCard } from '@/components/ui/MetricCard';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
     Receipt,
@@ -95,12 +95,17 @@ export default function AdminDashboardPage() {
 
     useEffect(() => {
         carregarDashboard(periodo);
-        const interval = setInterval(() => carregarDashboard(periodo), 60000);
+        const interval = setInterval(() => carregarDashboard(periodo, true), 60000);
         return () => clearInterval(interval);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [periodo]);
 
-    const carregarDashboard = async (periodoAtual: Periodo) => {
+    // Atualização automática (a cada 60s) falhando não deve encher a tela de
+    // alertas: avisa só quando o usuário pediu (carga inicial/botão) ou na
+    // primeira falha seguida.
+    const falhouAntesRef = useRef(false);
+
+    const carregarDashboard = async (periodoAtual: Periodo, automatico = false) => {
         try {
             const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
             const token = localStorage.getItem('token');
@@ -120,9 +125,13 @@ export default function AdminDashboardPage() {
                 const me = await meRes.json();
                 if (me?.nome) setNomeGestor(me.nome.split(' ')[0]);
             }
+            falhouAntesRef.current = false;
         } catch (error) {
             console.error('Erro ao carregar dashboard:', error);
-            toast.error('Erro ao carregar dashboard');
+            if (!automatico || !falhouAntesRef.current) {
+                toast.error('Não foi possível atualizar o dashboard. Tente novamente em instantes.', { id: 'erro-dashboard' });
+            }
+            falhouAntesRef.current = true;
         } finally {
             setLoading(false);
         }
@@ -170,7 +179,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <MetricCard
                     title="Receita Total"
-                    value={loading ? 0 : `R$ ${stats?.receitaTotal.toLocaleString('pt-BR')}`}
+                    value={loading ? 0 : (stats?.receitaTotal ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     icon="bar_chart"
                     subtitle={PERIODOS.find((p) => p.value === periodo)?.label}
                     color="orange"
@@ -194,7 +203,7 @@ export default function AdminDashboardPage() {
                 />
                 <MetricCard
                     title="Ticket Médio"
-                    value={loading ? 0 : `R$ ${(stats?.ticketMedio ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                    value={loading ? 0 : (stats?.ticketMedio ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     icon="receipt"
                     subtitle={PERIODOS.find((p) => p.value === periodo)?.label}
                     color="purple"

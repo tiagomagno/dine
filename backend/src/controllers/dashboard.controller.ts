@@ -2,6 +2,19 @@ import { Request, Response } from 'express';
 import prisma from '../config/database.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
 
+/**
+ * Pedido que entra no faturamento: não cancelado/recusado e de comanda já
+ * paga/finalizada. Como o cliente paga na casa, o pedido em si costuma ficar
+ * "entregue" — o que confirma a venda é o fechamento da comanda. Mesma regra
+ * para a Receita Total e o gráfico dos 7 dias, para os números baterem.
+ */
+export function pedidoFaturado(estabelecimentoId: string) {
+    return {
+        status: { notIn: ['cancelado', 'recusado'] as ('cancelado' | 'recusado')[] },
+        comanda: { estabelecimentoId, status: { in: ['paga', 'finalizada'] as ('paga' | 'finalizada')[] } },
+    };
+}
+
 // ─── Analytics Avançados ──────────────────────────────────────────────────────
 
 export const getAnalytics = async (req: Request, res: Response) => {
@@ -30,8 +43,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
         // ── 2. Evolução diária (últimos 7 dias) ────────────────────────────────
         const pedidosSemana = await prisma.pedido.findMany({
             where: {
-                comanda: { estabelecimentoId },
-                status: { in: ['pago', 'entregue'] },
+                ...pedidoFaturado(estabelecimentoId),
                 createdAt: { gte: inicio7Dias },
             },
             select: { total: true, createdAt: true },
@@ -147,13 +159,10 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         // 1. Receita total do período (Pedidos Pagos)
         const pedidosHoje = await prisma.pedido.findMany({
             where: {
-                comanda: {
-                    estabelecimentoId
-                },
+                ...pedidoFaturado(estabelecimentoId),
                 createdAt: {
                     gte: today
                 },
-                status: 'pago'
             },
             select: {
                 total: true
@@ -289,10 +298,16 @@ export const listarPedidosRecentes = async (req: Request, res: Response) => {
 
         const limit = Math.min(Number(req.query.limit) || 8, 50);
         const statusParam = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined;
+        // ?abertas=1 → só pedidos de comandas ainda em andamento. Uma comanda já
+        // paga/finalizada não pede atenção, mesmo com pedido parado em "recebido".
+        const soAbertas = req.query.abertas === '1' || req.query.abertas === 'true';
 
         const pedidos = await prisma.pedido.findMany({
             where: {
-                comanda: { estabelecimentoId },
+                comanda: {
+                    estabelecimentoId,
+                    ...(soAbertas && { status: { in: ['ativa', 'aguardando_pagamento'] } }),
+                },
                 ...(statusParam && { status: { in: statusParam as any[] } }),
             },
             include: {

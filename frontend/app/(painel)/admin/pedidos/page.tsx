@@ -116,7 +116,7 @@ export default function PedidosAdminPage() {
         try {
             const token = localStorage.getItem('token');
             if (!token) { router.push('/auth/login'); return; }
-            const res = await fetch(`${API_URL}/api/gestor/pedidos?status=${STATUS_TODOS.join(',')}&limit=100`, { headers: headers() });
+            const res = await fetch(`${API_URL}/api/gestor/pedidos?status=${STATUS_TODOS.join(',')}&abertas=1&limit=100`, { headers: headers() });
             if (res.status === 401) { router.push('/auth/login'); return; }
             if (res.ok) setPedidos(await res.json());
         } catch { toast.error('Erro ao carregar pedidos'); }
