@@ -4,6 +4,7 @@ import prisma from '../config/database.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
 import { areaEntregaService } from '../services/areaEntrega.service.js';
 import { bannerService } from '../services/banner.service.js';
+import { lojaDestaquesService } from '../services/lojaDestaques.service.js';
 
 const router = Router();
 
@@ -64,7 +65,8 @@ router.get('/loja/:slug', asyncHandler(async (req, res) => {
     const { slug } = req.params;
     const estab = await prisma.estabelecimento.findUnique({
         where: { slug, ativo: true },
-        select: { id: true, nome: true, telefone: true, configuracoes: true },
+        // endereço/cidade: rodapé público da loja
+        select: { id: true, nome: true, telefone: true, endereco: true, cidade: true, estado: true, configuracoes: true },
     });
 
     if (!estab) {
@@ -88,6 +90,21 @@ router.get('/loja/:slug/banners', asyncHandler(async (req, res) => {
     if (!estab) { res.status(404).json({ error: 'Loja não encontrada' }); return; }
     const banners = await bannerService.listarAtivos(estab.id);
     res.json(banners);
+}));
+
+/**
+ * @route GET /api/cardapio/loja/:slug/destaques
+ * @desc "Mais Pedidos" (ids dos produtos mais vendidos em 90 dias) e selo de
+ *       nota média (só com 5+ avaliações) para a vitrine da loja pública
+ * @access Public
+ */
+router.get('/loja/:slug/destaques', asyncHandler(async (req, res) => {
+    const estab = await prisma.estabelecimento.findUnique({
+        where: { slug: req.params.slug, ativo: true },
+        select: { id: true },
+    });
+    if (!estab) { res.status(404).json({ error: 'Loja não encontrada' }); return; }
+    res.json(await lojaDestaquesService.buscar(estab.id));
 }));
 
 /**
