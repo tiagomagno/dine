@@ -40,17 +40,40 @@ app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" } // Permite carregar imagens de uploads
 }));
 
+// Atrás de proxy reverso (Traefik no Coolify), o IP real do cliente vem no
+// X-Forwarded-For. Sem isso, todo mundo compartilha o IP do proxy e um único
+// limite de requisições. Em produção: TRUST_PROXY=1 (um proxy na frente).
+if (process.env.TRUST_PROXY) {
+    const valor = process.env.TRUST_PROXY;
+    app.set('trust proxy', /^\d+$/.test(valor) ? Number(valor) : valor === 'true');
+}
+
 // Segurança: Rate Limiting
+// O painel faz polling (dashboard, badges, KDS) e um restaurante inteiro
+// pode sair pelo mesmo IP (Wi-Fi da casa) — 150/15min derrubava o painel
+// em poucos minutos. O limite geral é alto; o login tem limite próprio,
+// mais estrito, contra força bruta.
+const QUINZE_MIN = 15 * 60 * 1000;
 const apiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutos
-    max: 150, // Limite de requisições por IP
+    windowMs: QUINZE_MIN,
+    max: Number(process.env.RATE_LIMIT_MAX) || 3000, // por IP, a cada 15 min
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Muitas requisições detectadas, tente novamente em 15 minutos.' }
 });
 
+const loginLimiter = rateLimit({
+    windowMs: QUINZE_MIN,
+    max: Number(process.env.RATE_LIMIT_LOGIN_MAX) || 20, // tentativas falhas por IP
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas tentativas de login. Tente novamente em 15 minutos.' }
+});
+
 // Aplicar Rate Limiter em todas as rotas da API
 app.use('/api', apiLimiter);
+app.use(['/api/auth/login', '/api/auth/forgot-password'], loginLimiter);
 
 // Servir arquivos estáticos (uploads)
 app.use('/uploads', express.static('uploads'));
