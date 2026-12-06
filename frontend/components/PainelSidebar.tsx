@@ -26,6 +26,9 @@ import {
     X,
     ClipboardCheck,
     ChevronRight,
+    Eye,
+    Palette,
+    SlidersHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { featureForPath, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
@@ -37,16 +40,24 @@ const getMenu = (isDeliveryOnly: boolean) => [
         icon: LayoutDashboard,
     },
     {
+        // Tudo que define a loja pública que o cliente vê pelo QR/link
+        section: 'Minha Loja',
+        items: [
+            { title: 'Visualizar loja', href: '/admin/loja', icon: Eye },
+            { title: 'Cardápio', href: '/admin/produtos', icon: UtensilsCrossed },
+            { title: 'Identidade', href: '/admin/loja/identidade', icon: Palette },
+            { title: 'Configurações da loja', href: '/admin/loja/configuracoes', icon: SlidersHorizontal },
+        ],
+    },
+    {
         section: 'Vendas',
         items: isDeliveryOnly
             ? [
                 { title: 'Pedidos', href: '/admin/pedidos', icon: ClipboardCheck },
-                { title: 'Cardápio Online', href: '/admin/produtos', icon: UtensilsCrossed },
                 { title: 'Entregadores', href: '/admin/entregadores', icon: Truck },
             ]
             : [
                 { title: 'Pedidos', href: '/admin/pedidos', icon: ClipboardCheck },
-                { title: 'Cardápio Online', href: '/admin/produtos', icon: UtensilsCrossed },
                 { title: 'Mesas e QR Code', href: '/admin/mesas', icon: QrCode },
                 { title: 'Reservas', href: '/admin/recepcao/reservas', icon: ClipboardList },
                 { title: 'Fila de Espera', href: '/admin/recepcao/fila', icon: Users },
@@ -104,9 +115,15 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     const [badges, setBadges] = useState<{ cozinha: number; bar: number; sobremesas: number }>({ cozinha: 0, bar: 0, sobremesas: 0 });
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
 
+    // Ativo = o item de caminho mais específico que casa com a URL
+    // (/admin/loja/identidade acende "Identidade", não "Visualizar loja")
+    const hrefsMenu = menu.flatMap((b) => ('items' in b ? (b.items ?? []).map((i) => i.href) : []));
+    const hrefAtivo = hrefsMenu
+        .filter((h) => pathname === h || pathname.startsWith(`${h}/`))
+        .sort((a, b) => b.length - a.length)[0];
     const isActive = (href: string) => {
         if (href === '/admin/dashboard') return pathname === href;
-        return pathname.startsWith(href);
+        return href === hrefAtivo;
     };
 
     useEffect(() => {

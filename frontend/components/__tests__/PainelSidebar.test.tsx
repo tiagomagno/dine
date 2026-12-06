@@ -28,23 +28,23 @@ function createLocalStorageMock() {
     };
 }
 
-describe('PainelSidebar — reorganização em 5 seções', () => {
+describe('PainelSidebar — seções do menu', () => {
     beforeEach(() => {
         vi.stubGlobal('localStorage', createLocalStorageMock());
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
     });
 
-    it('mostra as 5 seções: Vendas, Produção, Relacionamento, Gestão (+ Dashboard solto no topo) @spec:AC-026', () => {
+    it('mostra as seções: Minha Loja, Vendas, Produção, Relacionamento, Gestão (+ Dashboard solto no topo) @spec:AC-026', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Visão geral')).toBeInTheDocument();
+        expect(screen.getByText('Minha Loja')).toBeInTheDocument();
         expect(screen.getByText('Vendas')).toBeInTheDocument();
         expect(screen.getByText('Produção')).toBeInTheDocument();
         expect(screen.getByText('Relacionamento')).toBeInTheDocument();
         expect(screen.getByText('Gestão')).toBeInTheDocument();
 
         // seções antigas não existem mais
-        expect(screen.queryByText('Cardápio')).not.toBeInTheDocument();
         expect(screen.queryByText('Estabelecimento')).not.toBeInTheDocument();
         expect(screen.queryByText('Operação')).not.toBeInTheDocument();
         expect(screen.queryByText('Recepção')).not.toBeInTheDocument();
@@ -52,11 +52,19 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
         expect(screen.queryByText('Sistema')).not.toBeInTheDocument();
     });
 
-    it('agrupa Vendas com Pedidos, Cardápio Online, Mesas e QR Code, Reservas, Fila de Espera e Garçom @spec:AC-026', () => {
+    it('agrupa Minha Loja com Visualizar loja, Cardápio, Identidade e Configurações da loja', () => {
+        render(<PainelSidebar features={TODOS_LIGADOS} />);
+
+        expect(screen.getByText('Visualizar loja').closest('a')).toHaveAttribute('href', '/admin/loja');
+        expect(screen.getByText('Cardápio').closest('a')).toHaveAttribute('href', '/admin/produtos');
+        expect(screen.getByText('Identidade').closest('a')).toHaveAttribute('href', '/admin/loja/identidade');
+        expect(screen.getByText('Configurações da loja').closest('a')).toHaveAttribute('href', '/admin/loja/configuracoes');
+    });
+
+    it('agrupa Vendas com Pedidos, Mesas e QR Code, Reservas, Fila de Espera e Garçom @spec:AC-026', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Pedidos')).toBeInTheDocument();
-        expect(screen.getByText('Cardápio Online')).toBeInTheDocument();
         expect(screen.getByText('Mesas e QR Code')).toBeInTheDocument();
         expect(screen.getByText('Reservas')).toBeInTheDocument();
         expect(screen.getByText('Fila de Espera')).toBeInTheDocument();
@@ -83,12 +91,12 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
         expect(screen.getByText('Configurações')).toBeInTheDocument();
     });
 
-    it('não existe mais item de menu "Produtos" — só "Cardápio Online" (mesma rota /admin/produtos) @spec:AC-027', () => {
+    it('não existe item de menu "Produtos" — os produtos ficam em Minha Loja > Cardápio (rota /admin/produtos) @spec:AC-027', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.queryByText('Produtos')).not.toBeInTheDocument();
-        const link = screen.getByText('Cardápio Online').closest('a');
-        expect(link).toHaveAttribute('href', '/admin/produtos');
+        expect(screen.queryByText('Cardápio Online')).not.toBeInTheDocument();
+        expect(screen.getByText('Cardápio').closest('a')).toHaveAttribute('href', '/admin/produtos');
     });
 
     it('Área de Entrega, Canais de Venda, Automações e Banners não aparecem mais como itens de menu próprios', () => {
@@ -105,7 +113,7 @@ describe('PainelSidebar — reorganização em 5 seções', () => {
         render(<PainelSidebar />);
 
         // núcleo sempre visível
-        for (const item of ['Pedidos', 'Cardápio Online', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
+        for (const item of ['Visualizar loja', 'Cardápio', 'Identidade', 'Configurações da loja', 'Pedidos', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
             expect(screen.getByText(item)).toBeInTheDocument();
         }
         // opcionais ligados por padrão
