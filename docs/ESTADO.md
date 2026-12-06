@@ -89,18 +89,48 @@ superadmin em produção** (no banco local havia `reservas = false` gravado).
 Relatório completo: [relatorios/2026-12-06-simulacao-cadastro/](relatorios/2026-12-06-simulacao-cadastro/relatorio-simulacao-cadastro.pdf).
 Já corrigidos: tela do garçom quebrando, cores invisíveis do caixa/reservas/fila
 (escala `primary-*` no Tailwind) e registro manual de pagamento no caixa (403).
+Corrigidos no teste como dono (2026-12-06): limite de requisições (agora 3000 /
+15 min por IP, login com limite próprio de 20 falhas; configurável por
+`RATE_LIMIT_MAX`/`RATE_LIMIT_LOGIN_MAX`), Receita Total "undefined" e "Hoje"
+zerado (Receita e gráfico usam a mesma regra: pedido de comanda paga), sino de
+pedidos contando comanda já paga, preview do cardápio sem link e "Sair" movido
+para o menu do usuário. Preview da loja dentro do painel em **Minha Loja**
+(`/admin/loja`, loja em `?preview=1`: vai direto ao cardápio, sem comanda e
+sem enviar pedido); só `/loja/*` pode ser embutida, e só pelo próprio domínio.
+Loja com visual de vitrine (capa, logo, busca, grade com foto, detalhe do produto
+com vídeo YouTube/Vimeo/mp4); logo e capa enviados em Configurações > Loja Online.
+Também corrigidos: upload de imagem devolvia caminho relativo (foto de produto
+não salvava nem aparecia), Configurações e boas-vindas abriam em branco (liam
+`estabelecimento` em vez de `workspaces[0].estabelecimento`, e salvar apagava
+dados) e "Pausar" apagava o endereço da loja.
+Loja pública redesenhada conforme `.spec/features/loja-online` (referência
+brasaburguer.tech): barra de oferta, menu fixo com sacola, banner principal em
+tela cheia, selos (nota só com 5+ avaliações), "Mais pedidos" automático,
+cards com foto grande, rodapé com contato e horários, quantidade no detalhe.
+Menu do painel ganhou o grupo **Minha Loja**: Visualizar loja (`/admin/loja`),
+Cardápio (`/admin/produtos`), Identidade (`/admin/loja/identidade` — logo, capa,
+cor, banners) e Configurações da loja (`/admin/loja/configuracoes` — atendimento,
+pedido mínimo, pagamento, horários). Gestão > Configurações ficou com empresa,
+endereço e responsável. O formulário é um só
+(`components/painel/ConfiguracoesEstabelecimento.tsx`); cada página escolhe as abas.
+> **Produção:** `BACKEND_URL` precisa ser o endereço público da API — é com ele
+> que o upload monta o link das imagens.
+> **Produção (Coolify):** definir `TRUST_PROXY=1`. Sem isso o backend vê o IP
+> do Traefik em todas as requisições e todos os clientes dividem um só limite.
+
 Ainda abertos, em ordem de prioridade:
-- **Limite de requisições** (150 / 15 min por IP em `app.ts`) estoura com uma
-  única tela de cozinha; num restaurante todos os aparelhos saem pelo mesmo IP.
-  Hoje a tela mostra "0 pedidos" em vez de erro.
 - **Nenhuma assinatura/trial é criada** no cadastro (site promete 15 dias grátis).
 - **Link da loja gerado com o nome da pessoa** (campo "Nome completo" do
   cadastro) e não muda quando o assistente troca o nome; os QR dependem dele.
 - Total da comanda aparece **R$ 0.00** no cartão da tela do garçom.
 - Pedido do cliente pode ser enviado por toque duplo (sem confirmação); cliente
   não vê status nem consegue chamar o garçom.
-- Dashboard "Hoje" zerado com vendas no dia; formulário de contato da landing
-  não envia nada; landing promete recursos desligados.
+- Formulário de contato da landing não envia nada; landing promete recursos
+  desligados.
+- Pedido que fica "recebido" quando a comanda é paga continua na tela do
+  bar/cozinha (e no contador do menu). Falta a regra: ao fechar a comanda, o
+  que acontece com pedidos ainda não entregues?
+- Produto sem foto aparece com foto aleatória (picsum) no painel.
 
 ### Segurança
 4. As rotas `/api/comandas` são **públicas**, inclusive listar comandas ativas
