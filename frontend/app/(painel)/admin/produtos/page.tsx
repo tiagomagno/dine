@@ -830,12 +830,14 @@ function ProdutosConteudo() {
                         className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col hover:shadow-md hover:border-[#e9463c]/30 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e9463c]/40"
                     >
                         {/* Foto (ou aviso de que falta foto) */}
-                        <div className="relative overflow-hidden bg-gray-50" style={{ height: '220px' }}>
+                        <div className="relative overflow-hidden bg-white" style={{ height: '220px' }}>
                             {getImagemProduto(produto) ? (
+                                // contain: a foto aparece inteira (garrafa em pé não é cortada)
                                 <img
                                     src={getImagemProduto(produto)!}
                                     alt={produto.nome}
-                                    className="w-full h-full object-cover"
+                                    loading="lazy"
+                                    className="w-full h-full object-contain p-3"
                                 />
                             ) : (
                                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-300">
@@ -988,8 +990,8 @@ function ProdutosConteudo() {
                         <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
 
                             {/* Vídeo, se cadastrado; senão a foto */}
-                            <div className="relative bg-gray-900 h-72" style={{ '--brand': '#e9463c' } as React.CSSProperties}>
-                                <ProdutoMidia produto={{ nome: produtoDetalhes.nome, imagemUrl: getImagemProduto(produtoDetalhes), videoUrl: produtoDetalhes.videoUrl }} />
+                            <div className={`relative h-72 ${produtoDetalhes.videoUrl ? 'bg-gray-900' : 'bg-white border-b border-gray-100'}`} style={{ '--brand': '#e9463c' } as React.CSSProperties}>
+                                <ProdutoMidia ajuste="contain" produto={{ nome: produtoDetalhes.nome, imagemUrl: getImagemProduto(produtoDetalhes), videoUrl: produtoDetalhes.videoUrl }} />
                                 {/* Botão fechar */}
                                 <button
                                     onClick={() => setProdutoDetalhes(null)}
