@@ -145,6 +145,66 @@ export const processarPagamento = asyncHandler(async (req: AuthRequest, res: Res
     res.json(comanda);
 });
 
+/** Mesas da loja com lugares ocupados (para abrir comanda pela equipe) */
+export const listarMesas = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const mesas = await prisma.mesa.findMany({
+        where: { estabelecimentoId, ativo: true },
+        select: {
+            id: true, numero: true, capacidade: true,
+            _count: { select: { comandas: { where: { status: { in: ['ativa', 'aguardando_pagamento'] } } } } },
+        },
+        orderBy: { numero: 'asc' },
+    });
+    res.json(mesas.map((m) => ({ id: m.id, numero: m.numero, capacidade: m.capacidade, ocupados: m._count.comandas })));
+});
+
+/**
+ * Equipe abre comanda para um cliente (ex.: quem não usa o QR). Com mesa,
+ * respeita a capacidade, como no autoatendimento. Celular é opcional aqui.
+ */
+export const criarComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+
+    const nomeCliente = String(req.body?.nomeCliente ?? '').trim();
+    const telefoneCliente = String(req.body?.telefoneCliente ?? '').trim();
+    const mesaId = req.body?.mesaId ? String(req.body.mesaId) : undefined;
+    if (nomeCliente.length < 2) throw new BadRequestError('Informe o nome do cliente');
+    if (telefoneCliente && telefoneCliente.replace(/\D/g, '').length < 10) {
+        throw new BadRequestError('Celular inválido (use DDD)');
+    }
+
+    if (mesaId) {
+        const mesa = await prisma.mesa.findFirst({
+            where: { id: mesaId, estabelecimentoId, ativo: true },
+            select: { id: true, capacidade: true },
+        });
+        if (!mesa) throw new BadRequestError('Mesa não encontrada');
+        if (mesa.capacidade > 0) {
+            const abertas = await prisma.comanda.count({
+                where: { mesaId, status: { in: ['ativa', 'aguardando_pagamento'] } },
+            });
+            if (abertas >= mesa.capacidade) {
+                throw new BadRequestError('Esta mesa já está com todos os lugares ocupados.');
+            }
+        }
+    }
+
+    const comanda = await comandaService.criarComanda({
+        estabelecimentoId,
+        nomeCliente,
+        telefoneCliente: telefoneCliente || '',
+        mesaId,
+        tipoComanda: mesaId ? 'mesa' : 'individual',
+        formaPagamento: 'final',
+    } as any);
+
+    logger.info('Comanda aberta pela equipe', { comandaId: comanda.id, userId: req.userId });
+    res.status(201).json(comanda);
+});
+
 /**
  * Cancela comanda sem consumo (todos os pedidos recusados/cancelados, ou
  * nenhum). Com consumo, o serviço recusa: o caminho é registrar o pagamento.

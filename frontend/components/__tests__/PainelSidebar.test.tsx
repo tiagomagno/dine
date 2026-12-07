@@ -74,6 +74,7 @@ describe('PainelSidebar — seções do menu', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Garçom')).toBeInTheDocument();
+        expect(screen.getByText('Comandas')).toBeInTheDocument();
         expect(screen.getByText('Cozinha')).toBeInTheDocument();
         expect(screen.getByText('Bar')).toBeInTheDocument();
         expect(screen.getByText('Sobremesas')).toBeInTheDocument();
@@ -113,7 +114,7 @@ describe('PainelSidebar — seções do menu', () => {
         render(<PainelSidebar />);
 
         // núcleo sempre visível
-        for (const item of ['Cardápio', 'Mesas e QR Code', 'Configurações', 'Pedidos', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Minha conta']) {
+        for (const item of ['Cardápio', 'Mesas e QR Code', 'Configurações', 'Pedidos', 'Garçom', 'Comandas', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Minha conta']) {
             expect(screen.getByText(item)).toBeInTheDocument();
         }
         // opcionais ligados por padrão
