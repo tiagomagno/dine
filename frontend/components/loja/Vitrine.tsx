@@ -14,6 +14,7 @@ import { resolverVideo } from './ProdutoMidia';
 import type { LinkRede } from '@/lib/redesSociais';
 import { DIAS_SEMANA_LABEL, type HorariosSemana } from '@/lib/horario';
 
+import { nomeMesa } from '@/lib/mesa';
 export interface BannerLoja {
     id: string;
     imagemUrl: string;
@@ -631,7 +632,7 @@ export function PainelComanda({ aberto, onFechar, comanda, carregando, onDividir
                             <Receipt className="w-5 h-5 text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]" /> Minha comanda
                         </h2>
                         <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
-                            {comanda.mesaRelacao?.numero ? `Mesa ${comanda.mesaRelacao.numero} · ` : ''}Comanda {comanda.codigo}
+                            {comanda.mesaRelacao?.numero ? `${nomeMesa(comanda.mesaRelacao.numero)} · ` : ''}Comanda {comanda.codigo}
                         </p>
                     </div>
                     <button onClick={onFechar} aria-label="Fechar" className="bg-gray-100 dark:bg-neutral-800 p-2 rounded-full">

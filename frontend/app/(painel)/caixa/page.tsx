@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Loader2, RefreshCw, Receipt, X, Banknote, QrCode, CreditCard, Search } from 'lucide-react';
 import { api } from '@/services/api';
 
+import { nomeMesa } from '@/lib/mesa';
 interface ComandaCaixa {
     id: string;
     codigo: string;
@@ -121,7 +122,7 @@ export default function CaixaPage() {
                         return (
                             <li key={c.id} className="grid grid-cols-2 md:grid-cols-[1fr_1.3fr_0.7fr_0.6fr_0.8fr_auto] gap-2 md:gap-4 px-5 py-4 items-center">
                                 <div>
-                                    <p className="text-sm font-bold text-gray-900">{c.mesaRelacao?.numero ? `Mesa ${c.mesaRelacao.numero}` : 'Individual'}</p>
+                                    <p className="text-sm font-bold text-gray-900">{c.mesaRelacao?.numero ? `${nomeMesa(c.mesaRelacao.numero)}` : 'Individual'}</p>
                                     <p className="text-xs font-mono text-gray-500">{c.codigo}</p>
                                 </div>
                                 <p className="text-sm text-gray-800 truncate">{c.nomeCliente || '—'}</p>
@@ -166,7 +167,7 @@ function ModalBaixa({ comanda, onFechar, onPaga }: { comanda: ComandaCaixa; onFe
         setSalvando(true);
         try {
             await api.post(`/caixa/comandas/${comanda.id}/pagar`, { metodoPagamento: metodo });
-            toast.success(`Baixa registrada · ${comanda.mesaRelacao?.numero ? `Mesa ${comanda.mesaRelacao.numero}` : comanda.codigo}`);
+            toast.success(`Baixa registrada · ${comanda.mesaRelacao?.numero ? `${nomeMesa(comanda.mesaRelacao.numero)}` : comanda.codigo}`);
             onPaga();
         } catch (err: any) {
             toast.error(err?.message || 'Erro ao registrar o pagamento');
@@ -180,7 +181,7 @@ function ModalBaixa({ comanda, onFechar, onPaga }: { comanda: ComandaCaixa; onFe
                 <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                     <div>
                         <h2 className="font-bold text-lg text-gray-900 flex items-center gap-2"><Receipt className="w-5 h-5 text-[#e9463c]" /> Dar baixa</h2>
-                        <p className="text-sm text-gray-500">{comanda.mesaRelacao?.numero ? `Mesa ${comanda.mesaRelacao.numero} · ` : ''}{comanda.nomeCliente} · {comanda.codigo}</p>
+                        <p className="text-sm text-gray-500">{comanda.mesaRelacao?.numero ? `${nomeMesa(comanda.mesaRelacao.numero)} · ` : ''}{comanda.nomeCliente} · {comanda.codigo}</p>
                     </div>
                     <button onClick={onFechar} aria-label="Fechar" className="p-2 rounded-full bg-gray-100 hover:bg-gray-200"><X className="w-5 h-5 text-gray-500" /></button>
                 </div>
