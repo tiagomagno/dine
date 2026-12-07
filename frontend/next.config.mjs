@@ -1,4 +1,7 @@
-const withSerwist = require('@serwist/next').default({
+// ESM: @serwist/next só é publicado como módulo ES (require() quebra no Node < 22.12)
+import withSerwistInit from '@serwist/next';
+
+const withSerwist = withSerwistInit({
     swSrc: 'app/sw.ts',
     swDest: 'public/sw.js',
     disable: process.env.NODE_ENV === 'development',
@@ -54,4 +57,4 @@ const nextConfig = {
     },
 };
 
-module.exports = withSerwist(nextConfig);
+export default withSerwist(nextConfig);
