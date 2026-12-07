@@ -6,6 +6,12 @@ import { toast } from 'react-hot-toast';
 import { Loader2, Store, MapPin, ShieldCheck, Settings, Palette } from 'lucide-react';
 import { obterHorarios, DIAS_SEMANA_LABEL, type HorariosSemana } from '@/lib/horario';
 import { CampoImagemLoja } from '@/components/painel/CampoImagemLoja';
+import { CoresMarca, APLICACAO_PADRAO, type AplicacaoCores } from '@/components/painel/CoresMarca';
+import { AparenciaLoja, type TemaLoja } from '@/components/painel/AparenciaLoja';
+import { BannerPrincipal, type ModoBanner } from '@/components/painel/BannerPrincipal';
+import { FONTES_TITULO, type FonteTitulo } from '@/lib/fontesLoja';
+import { GerenciarBanners } from '@/components/painel/GerenciarBanners';
+import { extrairCoresDaImagem, corLegivel } from '@/lib/cores';
 
 interface FormData {
     nomeFantasia: string; razaoSocial: string; cnpj: string;
@@ -20,6 +26,15 @@ interface FormData {
     corPrimaria: string;
     logoUrl: string;
     capaUrl: string;
+    capaPosicaoY: number;
+    corSecundaria: string;
+    temaLoja: TemaLoja;
+    fonteTitulos: FonteTitulo;
+    coresAplicacao: AplicacaoCores;
+    bannerModo: ModoBanner;
+    bannerTitulo: string;
+    bannerTexto: string;
+    bannerProdutos: string[];
 }
 
 const INITIAL_FORM: FormData = {
@@ -35,6 +50,15 @@ const INITIAL_FORM: FormData = {
     corPrimaria: '#F26B21',
     logoUrl: '',
     capaUrl: '',
+    capaPosicaoY: 50,
+    corSecundaria: '',
+    temaLoja: 'escuro',
+    fonteTitulos: 'anton',
+    coresAplicacao: APLICACAO_PADRAO,
+    bannerModo: 'texto',
+    bannerTitulo: '',
+    bannerTexto: '',
+    bannerProdutos: [],
 };
 
 const FORMAS_PAGAMENTO_OPCOES = [
@@ -48,8 +72,8 @@ const TABS = [
     { id: 'negocio', label: 'Dados do Negócio', icon: <Store className="w-5 h-5" /> },
     { id: 'endereco', label: 'Endereço e Contato', icon: <MapPin className="w-5 h-5" /> },
     { id: 'responsavel', label: 'Responsável', icon: <ShieldCheck className="w-5 h-5" /> },
-    { id: 'operacao', label: 'Operação', icon: <Settings className="w-5 h-5" /> },
-    { id: 'loja', label: 'Loja Online', icon: <Palette className="w-5 h-5" /> },
+    { id: 'operacao', label: 'Operacional', icon: <Settings className="w-5 h-5" /> },
+    { id: 'loja', label: 'Identidade', icon: <Palette className="w-5 h-5" /> },
 ];
 
 function calcPasswordStrength(password: string) {
@@ -104,7 +128,10 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [activeTab, setActiveTab] = useState<string>(abas[0]);
-    const abasVisiveis = TABS.filter(t => abas.includes(t.id as AbaConfiguracao));
+    const abasVisiveis = abas.map(id => TABS.find(t => t.id === id)!).filter(Boolean);
+    // Snapshot do que está salvo — compara com o formulário para saber se há
+    // alteração pendente (aviso ao sair e barra de salvar)
+    const [salvo, setSalvo] = useState<string | null>(null);
     const [data, setFormData] = useState<FormData>(INITIAL_FORM);
     const [buscandoCep, setBuscandoCep] = useState(false);
     const [cidades, setCidades] = useState<string[]>([]);
@@ -177,6 +204,15 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                         corPrimaria: cfg.corPrimaria || '#F26B21',
                         logoUrl: cfg.logoUrl || '',
                         capaUrl: cfg.capaUrl || '',
+                        capaPosicaoY: typeof cfg.capaPosicaoY === 'number' ? cfg.capaPosicaoY : 50,
+                        corSecundaria: cfg.corSecundaria || '',
+                        temaLoja: cfg.temaLoja === 'claro' ? 'claro' : 'escuro',
+                        fonteTitulos: FONTES_TITULO.some(f => f.id === cfg.fonteTitulos) ? cfg.fonteTitulos : 'anton',
+                        coresAplicacao: { ...APLICACAO_PADRAO, ...(cfg.coresAplicacao || {}) },
+                        bannerModo: cfg.bannerModo === 'imagem' || (cfg.bannerModo === undefined && cfg.textoBanner === false) ? 'imagem' : 'texto',
+                        bannerTitulo: cfg.bannerTitulo || '',
+                        bannerTexto: cfg.bannerTexto || '',
+                        bannerProdutos: Array.isArray(cfg.bannerProdutos) ? cfg.bannerProdutos : [],
                     }));
                 } else {
                     toast.error('Sessão expirada. Faça login novamente.');
@@ -232,7 +268,47 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
             });
     }, [data.estado]);
 
-    const onChange = (field: keyof FormData, value: string | boolean) => {
+    const alterado = salvo !== null && JSON.stringify(data) !== salvo;
+
+    useEffect(() => {
+        if (!isLoading && salvo === null) setSalvo(JSON.stringify(data));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading]);
+
+    // Sair com alteração pendente: aviso do navegador (fechar/recarregar) e
+    // confirmação ao clicar em qualquer link interno (menu, header)
+    useEffect(() => {
+        if (!alterado) return;
+        const antesDeSair = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+        const aoClicar = (e: MouseEvent) => {
+            const link = (e.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null;
+            if (!link || link.target === '_blank' || link.href.startsWith('javascript:')) return;
+            if (!window.confirm('Você tem alterações não salvas. Sair sem salvar?')) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+        window.addEventListener('beforeunload', antesDeSair);
+        document.addEventListener('click', aoClicar, true);
+        return () => {
+            window.removeEventListener('beforeunload', antesDeSair);
+            document.removeEventListener('click', aoClicar, true);
+        };
+    }, [alterado]);
+
+    // Logo nova: as cores predominantes dela já entram nos campos
+    const aplicarCoresDaLogo = async (arquivo: File) => {
+        const cores = await extrairCoresDaImagem(arquivo);
+        if (!cores.length) return;
+        setFormData(prev => ({ ...prev, corPrimaria: cores[0], corSecundaria: cores[1] ?? '' }));
+        toast.success(cores[1] ? 'Cores da logo aplicadas (principal e secundária).' : 'Cor da logo aplicada como principal.');
+    };
+
+    const descartar = () => {
+        if (salvo) setFormData(JSON.parse(salvo));
+    };
+
+    const onChange = (field: keyof FormData, value: string | boolean | number) => {
         setFormData(prev => ({ ...prev, [field]: value }));
     };
 
@@ -317,9 +393,15 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                 throw new Error(errorData.error || 'Erro ao salvar as configurações.');
             }
 
+            const resposta = await response.json().catch(() => ({}));
+            // O backend reemite o token (dados do cadastro mudam nele)
+            if (resposta?.token) localStorage.setItem('token', resposta.token);
             toast.success('Configurações atualizadas com sucesso!');
-            // Efetua um refresh para atualizar o estado global, banner de pending-config etc
-            window.location.reload();
+            setSalvo(JSON.stringify({ ...data, senhaGestor: '' }));
+            setFormData(prev => ({ ...prev, senhaGestor: '' }));
+            // Sem recarregar a página: o layout do painel relê os dados
+            // (topo, aviso de cadastro incompleto) ao receber este evento
+            window.dispatchEvent(new Event('dine:estabelecimento-atualizado'));
         } catch (error: any) {
             toast.error(error.message || 'Erro ao salvar as configurações.');
         } finally {
@@ -338,24 +420,26 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
     const ESTADOS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
     return (
-        <div className="container mx-auto px-4 py-8 max-w-5xl">
+        <div className="w-full py-2">
             {/* Header */}
             <div className="mb-8">
                 <h1 className="text-3xl font-bold text-gray-900">{titulo}</h1>
                 <p className="text-gray-500 mt-1">{descricao}</p>
             </div>
 
-            <div className="flex flex-col md:flex-row gap-6">
-                {/* Abas (só quando a página tem mais de uma) */}
+            <div className="flex flex-col gap-6">
+                {/* Abas no topo, horizontais (só quando a página tem mais de uma) */}
                 {abasVisiveis.length > 1 && (
-                <div className="w-full md:w-64 shrink-0 flex flex-col gap-1.5">
+                <div role="tablist" className="w-full flex gap-1 border-b border-gray-200 overflow-x-auto scrollbar-hide">
                     {abasVisiveis.map((tab) => (
                         <button
                             key={tab.id}
+                            role="tab"
+                            aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-3 px-4 py-2.5 ml-2 rounded-xl transition-all font-medium text-sm text-left ${activeTab === tab.id
-                                ? 'bg-[#e9463c]/10 text-[#e9463c] shadow-sm ring-1 ring-[#e9463c]/20'
-                                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                            className={`flex items-center gap-2 px-4 py-3 -mb-px border-b-2 whitespace-nowrap transition-colors font-semibold text-sm ${activeTab === tab.id
+                                ? 'border-[#e9463c] text-[#e9463c]'
+                                : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
                                 }`}
                         >
                             {tab.icon}
@@ -366,7 +450,7 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                 )}
 
                 {/* Form Content Area */}
-                <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8">
+                <div className="w-full bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8">
 
                     {/* TAB: NEGÓCIO */}
                     {activeTab === 'negocio' && (
@@ -550,7 +634,7 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                     {/* TAB: OPERAÇÃO */}
                     {activeTab === 'operacao' && (
                         <div className="space-y-6 animate-in fade-in duration-300">
-                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Configuração Operacional</h2>
+                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Operacional</h2>
 
                             <div className="space-y-6">
                                 {/* Delivery Section */}
@@ -713,66 +797,96 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                         </div>
                     )}
 
-                    {/* TAB: LOJA ONLINE */}
+                    {/* TAB: IDENTIDADE (loja online) */}
                     {activeTab === 'loja' && (
-                        <div className="space-y-6 animate-in fade-in duration-300">
-                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Identidade da Loja Online</h2>
+                        <div className="animate-in fade-in duration-300">
+                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Identidade</h2>
 
-                            <CampoImagemLoja
-                                rotulo="Logo"
-                                dica="Aparece no topo da loja, ao lado do nome. Quadrada, de preferência 512×512 px (JPG, PNG ou WebP, até 5 MB)."
-                                formato="logo"
-                                valor={data.logoUrl}
-                                onChange={(url) => onChange('logoUrl', url)}
-                            />
+                            <div className="divide-y divide-gray-100">
+                                <section className="py-6">
+                                    <CampoImagemLoja
+                                        rotulo="Logo"
+                                        dica="Aparece no menu da loja, ao lado do nome. Quadrada, 512×512 px (JPG, PNG ou WebP, até 5 MB). A imagem aparece inteira, sem cortes."
+                                        formato="logo"
+                                        valor={data.logoUrl}
+                                        onChange={(url) => onChange('logoUrl', url)}
+                                        onArquivo={aplicarCoresDaLogo}
+                                    />
+                                </section>
 
-                            <CampoImagemLoja
-                                rotulo="Foto de capa"
-                                dica="Faixa no topo da loja, atrás do logo. Horizontal, de preferência 1600×500 px. Sem capa, a loja usa a cor da marca."
-                                formato="capa"
-                                valor={data.capaUrl}
-                                onChange={(url) => onChange('capaUrl', url)}
-                            />
+                                <section className="py-6">
+                                    <CampoImagemLoja
+                                        rotulo="Foto de capa"
+                                        dica="Fundo do topo da loja quando não há banner. Horizontal, de preferência 1920×1080 px. Depois de enviar, arraste a imagem para escolher a parte que aparece."
+                                        formato="capa"
+                                        valor={data.capaUrl}
+                                        onChange={(url) => onChange('capaUrl', url)}
+                                        posicaoY={data.capaPosicaoY}
+                                        onPosicaoY={(y) => onChange('capaPosicaoY', y)}
+                                    />
+                                </section>
 
-                            <div className="h-px bg-gray-100" />
+                                <section className="py-6">
+                                    <CoresMarca
+                                        principal={data.corPrimaria}
+                                        secundaria={data.corSecundaria}
+                                        onPrincipal={(cor) => onChange('corPrimaria', cor)}
+                                        onSecundaria={(cor) => setFormData(prev => ({
+                                            ...prev,
+                                            corSecundaria: cor,
+                                            // sem secundária, tudo volta para a principal
+                                            coresAplicacao: cor ? prev.coresAplicacao : APLICACAO_PADRAO,
+                                        }))}
+                                        aplicacao={data.coresAplicacao}
+                                        onAplicacao={(aplicacao) => setFormData(prev => ({ ...prev, coresAplicacao: aplicacao }))}
+                                    />
+                                </section>
 
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Cor da marca</label>
-                                <p className="text-xs text-gray-500 mb-3">Usada nos botões e destaques da sua loja pública.</p>
-                                <div className="flex items-center gap-3">
-                                    <input type="color" value={data.corPrimaria} onChange={(e) => onChange('corPrimaria', e.target.value)}
-                                        className="w-12 h-12 rounded-lg border border-gray-200 cursor-pointer" />
-                                    <input type="text" value={data.corPrimaria} onChange={(e) => onChange('corPrimaria', e.target.value)}
-                                        placeholder="#F26B21"
-                                        className="w-40 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none transition-all" />
-                                </div>
-                            </div>
+                                <section className="py-6">
+                                    <AparenciaLoja
+                                        tema={data.temaLoja}
+                                        onTema={(tema) => setFormData(prev => ({ ...prev, temaLoja: tema }))}
+                                        corPrincipal={data.corPrimaria}
+                                    />
+                                </section>
 
-                            <div className="h-px bg-gray-100" />
-
-                            <div className="bg-gray-50 border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4">
-                                <div>
-                                    <h3 className="font-semibold text-gray-900 text-sm">Banners e promoções</h3>
-                                    <p className="text-xs text-gray-500 mt-0.5">Crie e organize múltiplos banners com vigência própria para o carrossel da loja pública.</p>
-                                </div>
-                                <a
-                                    href="/admin/banners"
-                                    className="shrink-0 px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-semibold hover:bg-[#d42e24] transition-colors"
-                                >
-                                    Gerenciar banners
-                                </a>
+                                <section className="pt-6">
+                                    <BannerPrincipal
+                                        modo={data.bannerModo}
+                                        onModo={(m) => setFormData(prev => ({ ...prev, bannerModo: m }))}
+                                        titulo={data.bannerTitulo}
+                                        onTitulo={(v) => setFormData(prev => ({ ...prev, bannerTitulo: v }))}
+                                        texto={data.bannerTexto}
+                                        onTexto={(v) => setFormData(prev => ({ ...prev, bannerTexto: v }))}
+                                        fonte={data.fonteTitulos}
+                                        onFonte={(fonte) => setFormData(prev => ({ ...prev, fonteTitulos: fonte }))}
+                                        produtosIds={data.bannerProdutos}
+                                        onProdutosIds={(ids) => setFormData(prev => ({ ...prev, bannerProdutos: ids }))}
+                                        nomeLoja={data.nomeFantasia}
+                                        corPrincipal={data.corPrimaria}
+                                        // mesma regra da loja: a cor escolhida, se legível no fundo escuro
+                                        corTitulo={corLegivel([
+                                            data.coresAplicacao.tituloBanner === 'secundaria' && data.corSecundaria ? data.corSecundaria : data.corPrimaria,
+                                            data.corPrimaria, data.corSecundaria,
+                                        ], '#0b0b0b')}
+                                        capaUrl={data.capaUrl}
+                                        capaPosicaoY={data.capaPosicaoY}
+                                        gerenciadorImagens={<GerenciarBanners embutido />}
+                                    />
+                                </section>
                             </div>
                         </div>
                     )}
 
-                    {/* Footer (Botões de Ação) */}
-                    <div className="mt-10 pt-6 border-t border-gray-100 flex items-center justify-end gap-3">
+                    {/* Rodapé do formulário */}
+                    <div className="mt-8 pt-6 border-t border-gray-100 flex items-center justify-end gap-3">
                         <button
                             type="button"
-                            onClick={() => window.history.back()}
-                            className="px-6 py-2.5 rounded-lg border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                            onClick={descartar}
+                            disabled={!alterado}
+                            className="px-6 py-2.5 rounded-lg border border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50 transition-colors disabled:opacity-40"
                         >
-                            Cancelar
+                            Descartar
                         </button>
                         <button
                             onClick={handleSave}
@@ -785,6 +899,28 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                     </div>
                 </div>
             </div>
+
+            {/* Barra flutuante: aparece só com alteração pendente, visível em qualquer ponto da rolagem */}
+            {alterado && (
+                <div className="fixed bottom-4 left-4 right-4 md:left-[calc(16rem+1.5rem)] md:right-6 z-40 animate-slide-up">
+                    <div className="max-w-3xl mx-auto bg-gray-900 text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3">
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                        <p className="text-sm font-medium flex-1">Você tem alterações não salvas.</p>
+                        <button type="button" onClick={descartar} className="px-3 py-2 rounded-lg text-sm font-medium text-white/80 hover:text-white hover:bg-white/10">
+                            Descartar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleSave}
+                            disabled={isSaving}
+                            className="px-4 py-2 rounded-lg bg-[#e9463c] hover:bg-[#d42e24] text-sm font-bold flex items-center gap-2 disabled:opacity-70"
+                        >
+                            {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                            Salvar alterações
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Modal de Mudança Crítica */}
             {pendingChange && (

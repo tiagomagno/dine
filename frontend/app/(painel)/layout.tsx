@@ -107,9 +107,7 @@ export default function PainelLayout({
                         temEstado &&
                         temTelefone;
 
-                    if (!isFullyConfigured) {
-                        setNeedsConfig(true);
-                    }
+                    setNeedsConfig(!isFullyConfigured);
                 }
             } catch (error) {
                 console.error('Erro ao buscar dados do usuário no header do painel:', error);
@@ -117,6 +115,9 @@ export default function PainelLayout({
         };
 
         fetchUser();
+        // Configurações salvas em outra tela do painel: relê sem recarregar
+        window.addEventListener('dine:estabelecimento-atualizado', fetchUser);
+        return () => window.removeEventListener('dine:estabelecimento-atualizado', fetchUser);
     }, [router]);
 
     // Bloqueia navegação direta (URL, favorito, link antigo) pra uma rota de
