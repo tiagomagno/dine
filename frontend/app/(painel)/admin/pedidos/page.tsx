@@ -32,6 +32,8 @@ interface Pedido {
     prontoAt?: string | null;
     saiuParaEntregaAt?: string | null;
     entregueAt?: string | null;
+    recusadoAt?: string | null;
+    canceladoAt?: string | null;
     metodoPagamento?: string | null;
     itens: ItemPedido[];
     comanda: {
@@ -144,8 +146,11 @@ export default function PedidosAdminPage() {
     const [pedidoSelecionado, setPedidoSelecionado] = useState<Pedido | null>(null);
 
     const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
-    const [aba, setAba] = useState<'andamento' | 'historico'>('andamento');
+    const [aba, setAba] = useState<'andamento' | 'entregues' | 'recusados'>('andamento');
     const [historico, setHistorico] = useState<Pedido[]>([]);
+    // Histórico do dia separado: entregues × recusados/cancelados
+    const entregues = historico.filter(p => p.status === 'entregue');
+    const recusados = historico.filter(p => p.status === 'recusado' || p.status === 'cancelado');
 
     const carregarPedidos = useCallback(async (silencioso = false) => {
         try {
@@ -225,7 +230,7 @@ export default function PedidosAdminPage() {
 
             {/* Abas: em andamento × histórico do dia */}
             <div className="flex gap-1 border-b border-gray-200">
-                {([['andamento', 'Em andamento', pedidos.length], ['historico', 'Entregues hoje', historico.length]] as const).map(([id, rotulo, qtd]) => (
+                {([['andamento', 'Em andamento', pedidos.length], ['entregues', 'Entregues hoje', entregues.length], ['recusados', 'Recusados hoje', recusados.length]] as const).map(([id, rotulo, qtd]) => (
                     <button
                         key={id}
                         onClick={() => setAba(id)}
@@ -236,13 +241,15 @@ export default function PedidosAdminPage() {
                 ))}
             </div>
 
-            {aba === 'historico' && (
+            {aba !== 'andamento' && (
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 divide-y divide-gray-100">
-                    {historico.length === 0 ? (
-                        <p className="text-center text-gray-400 py-10 text-sm">Nenhum pedido finalizado hoje</p>
-                    ) : historico.map(pedido => {
+                    {(aba === 'entregues' ? entregues : recusados).length === 0 ? (
+                        <p className="text-center text-gray-400 py-10 text-sm">
+                            {aba === 'entregues' ? 'Nenhum pedido entregue hoje' : 'Nenhum pedido recusado ou cancelado hoje'}
+                        </p>
+                    ) : (aba === 'entregues' ? entregues : recusados).map(pedido => {
                         const mesa = pedido.comanda.mesaRelacao?.numero;
-                        const quando = pedido.entregueAt ?? pedido.createdAt;
+                        const quando = pedido.entregueAt ?? pedido.recusadoAt ?? pedido.canceladoAt ?? pedido.createdAt;
                         return (
                             <button
                                 key={pedido.id}
