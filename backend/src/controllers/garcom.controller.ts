@@ -145,6 +145,22 @@ export const processarPagamento = asyncHandler(async (req: AuthRequest, res: Res
     res.json(comanda);
 });
 
+/**
+ * Cancela comanda sem consumo (todos os pedidos recusados/cancelados, ou
+ * nenhum). Com consumo, o serviço recusa: o caminho é registrar o pagamento.
+ */
+export const cancelarComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { id } = req.params;
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const daLoja = await prisma.comanda.findFirst({ where: { id, estabelecimentoId }, select: { id: true } });
+    if (!daLoja) throw new BadRequestError('Comanda não encontrada');
+
+    const comanda = await comandaService.atualizarStatus(id, 'cancelada');
+    logger.info('Comanda cancelada pelo garçom', { comandaId: id, userId: req.userId });
+    res.json(comanda);
+});
+
 export const fecharComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
