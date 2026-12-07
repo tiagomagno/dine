@@ -173,9 +173,10 @@ export class PedidoService {
      * verdade financeira definitiva mora em Comanda.status/Transacao, nunca aqui.
      */
     static readonly TRANSICOES_VALIDAS: Record<string, string[]> = {
-        recebido:              ['aguardando_pagamento', 'pago', 'confirmado', 'cancelado', 'recusado'],
+        // Consumo local: a área (bar/cozinha) aceita e já inicia o preparo — recebido → em_preparo
+        recebido:              ['aguardando_pagamento', 'pago', 'confirmado', 'em_preparo', 'cancelado', 'recusado'],
         aguardando_pagamento:  ['pago', 'cancelado'],
-        pago:                  ['confirmado', 'cancelado', 'recusado'],
+        pago:                  ['confirmado', 'em_preparo', 'cancelado', 'recusado'],
         confirmado:            ['em_preparo', 'cancelado'],
         em_preparo:            ['pronto',     'cancelado'],
         pronto:                ['saiu_para_entrega', 'entregue', 'cancelado'], // saiu_para_entrega para delivery, entregue para local
@@ -217,6 +218,8 @@ export class PedidoService {
             dataAtualizacao.confirmadoAt = new Date();
         } else if (status === 'em_preparo') {
             dataAtualizacao.emPreparoAt = new Date();
+            // Aceitar direto no KDS também conta como confirmação
+            if (!pedidoAtual.confirmadoAt) dataAtualizacao.confirmadoAt = dataAtualizacao.emPreparoAt;
         } else if (status === 'pronto') {
             dataAtualizacao.prontoAt = new Date();
         } else if (status === 'saiu_para_entrega') {
