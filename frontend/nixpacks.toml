@@ -1,5 +1,8 @@
 # O Coolify passa NIXPACKS_NODE_VERSION=22, que no pacote padrão do Nixpacks
-# vira Node 22.11 — o Prisma 7 exige 22.12+. Este commit do nixpkgs traz o
-# Node 22.13.1 (receita da documentação do Coolify: Node.js versioning in Nixpacks).
+# vira Node 22.11 — o Prisma 7 / Serwist pedem 22.12+. Este commit do nixpkgs
+# traz o Node 22.13.1 (receita da documentação do Coolify).
+# nixPkgs explícito: sem o "npm-9_x" padrão, que nesse nixpkgs é o npm 9.9.4
+# (quebra no npm install com "reading 'edgesOut'"); usa o npm 10 do próprio Node.
 [phases.setup]
 nixpkgsArchive = '51ad838b03a05b1de6f9f2a0fffecee64a9788ee'
+nixPkgs = ['nodejs_22']
