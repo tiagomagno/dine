@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { PackageCheck, Clock, RefreshCw, Flame, CheckCircle, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+import { nomeMesa } from '@/lib/mesa';
 // SLA da expedição em segundos
 const SLA_ATENCAO = 4 * 60;  // 4min → âmbar
 const SLA_URGENTE = 8 * 60;  // 8min → vermelho
@@ -122,7 +123,7 @@ export default function ExpedicaoPage() {
                     <div className="flex items-center gap-2">
                         <span className="font-bold text-lg text-gray-900">
                             {pedido.comanda.mesaRelacao?.numero
-                                ? `Mesa ${pedido.comanda.mesaRelacao.numero}`
+                                ? `${nomeMesa(pedido.comanda.mesaRelacao.numero)}`
                                 : pedido.comanda.nomeCliente}
                         </span>
                         {isDelivery && (

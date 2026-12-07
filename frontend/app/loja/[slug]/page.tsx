@@ -17,6 +17,7 @@ import { io } from 'socket.io-client';
 import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
+import { nomeMesa } from '@/lib/mesa';
 const CORES_PADRAO = '#F26B21';
 const TODAS = '__todas__';
 /** Marca que o cliente escolheu o tema na mão (aí o tema padrão da loja não se impõe) */
@@ -539,7 +540,7 @@ export default function LojaPage() {
     ].filter(Boolean).join(' — ') || estabelecimento?.endereco || '';
     const bannerOferta = features.relacionamento ? banners.find(b => !!b.cupomCodigo) : undefined;
     const chamadaHero = mesaId && comanda?.mesaRelacao
-        ? `Mesa ${comanda.mesaRelacao.numero}${comanda?.nomeCliente ? ` · Olá, ${comanda.nomeCliente}` : ''}`
+        ? `${nomeMesa(comanda.mesaRelacao.numero)}${comanda?.nomeCliente ? ` · Olá, ${comanda.nomeCliente}` : ''}`
         : comanda ? `Olá, ${comanda.nomeCliente}` : 'Cardápio digital';
     const subtituloHero = modoDelivery
         ? 'Escolha seus favoritos e receba onde estiver.'
