@@ -36,7 +36,7 @@ interface Produto {
     unidades?: number;
 }
 
-const ITEMS_PER_PAGE = 12;
+const ITEMS_PER_PAGE = 20; // fecha linhas completas com 4 ou 5 colunas
 
 // Ícones de categoria por nome (fallback para Tag)
 const CATEGORY_ICONS: Record<string, string> = {
@@ -808,18 +808,6 @@ export default function ProdutosPage() {
 
             {/* ── Grid de Produtos ── */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-
-                {/* Card "Novo Prato" */}
-                <button
-                    onClick={() => setShowModal(true)}
-                    className="rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 hover:bg-orange-50 hover:border-[#e9463c]/40 flex flex-col items-center justify-center min-h-[260px] p-6 transition-all group"
-                >
-                    <div className="w-12 h-12 rounded-full bg-[#e9463c]/10 flex items-center justify-center mb-3 group-hover:bg-[#e9463c]/20 transition-colors">
-                        <Plus className="w-6 h-6 text-[#e9463c]" />
-                    </div>
-                    <span className="font-semibold text-gray-700 text-sm">Novo Prato</span>
-                    <span className="text-xs text-gray-400 mt-1 text-center">Adicione um novo item a esta categoria</span>
-                </button>
 
                 {/* Cards de produto */}
                 {produtosPagina.map(produto => (
