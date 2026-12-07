@@ -369,8 +369,8 @@ function ProdutosConteudo() {
         }
     };
 
-    const criarCategoriaNoProduto = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const criarCategoriaNoProduto = async (e?: React.SyntheticEvent) => {
+        e?.preventDefault();
         if (!novaCategoriaNoProduto.nome.trim()) return;
         try {
             const token = localStorage.getItem('token');
@@ -1482,11 +1482,14 @@ function ProdutosConteudo() {
                                             <option value="__nova__">+ Criar nova categoria</option>
                                         </select>
                                         {showNovaCategoriaNoProduto && (
-                                            <form onSubmit={criarCategoriaNoProduto} className="mt-3 p-3 bg-gray-50 rounded-xl space-y-2">
+                                            // <div>, não <form>: ficava dentro do formulário do produto
+                                            // (form aninhado é ignorado) e o "Criar" enviava o produto.
+                                            <div className="mt-3 p-3 bg-gray-50 rounded-xl space-y-2">
                                                 <input
                                                     type="text"
-                                                    required
+                                                    autoFocus
                                                     value={novaCategoriaNoProduto.nome}
+                                                    onKeyDown={e => { if (e.key === 'Enter') criarCategoriaNoProduto(e); }}
                                                     onChange={e => setNovaCategoriaNoProduto(prev => ({ ...prev, nome: e.target.value }))}
                                                     placeholder="Nome da nova categoria"
                                                     className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30"
@@ -1501,14 +1504,14 @@ function ProdutosConteudo() {
                                                         <option value="BAR">Bar</option>
                                                         <option value="SOBREMESAS">Sobremesas</option>
                                                     </select>
-                                                    <button type="submit" className="px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-medium hover:bg-[#d42e24]">
+                                                    <button type="button" onClick={criarCategoriaNoProduto} disabled={!novaCategoriaNoProduto.nome.trim()} className="px-4 py-2 bg-[#e9463c] text-white rounded-lg text-sm font-medium hover:bg-[#d42e24] disabled:opacity-50">
                                                         Criar
                                                     </button>
                                                     <button type="button" onClick={() => setShowNovaCategoriaNoProduto(false)} className="text-gray-500 hover:text-gray-700 text-sm">
                                                         Cancelar
                                                     </button>
                                                 </div>
-                                            </form>
+                                            </div>
                                         )}
                                     </div>
 
