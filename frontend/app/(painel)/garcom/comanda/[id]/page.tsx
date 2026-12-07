@@ -80,7 +80,7 @@ export default function ComandaDetailsPage() {
         try {
             await garcomService.fecharComanda(comanda.id);
             toast.success('Comanda fechada com sucesso');
-            router.push('/garcom');
+            router.push('/comandas');
         } catch (error: any) {
             const msg = error.response?.data?.error || 'Erro ao fechar comanda';
             toast.error(msg);

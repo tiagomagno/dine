@@ -27,6 +27,7 @@ import {
     ClipboardCheck,
     ChevronRight,
     SlidersHorizontal,
+    Receipt,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { featureForPath, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
@@ -64,6 +65,7 @@ const getMenu = (isDeliveryOnly: boolean) => [
         section: 'Produção',
         items: [
             { title: 'Garçom', href: '/garcom', icon: UserCircle },
+            { title: 'Comandas', href: '/comandas', icon: Receipt },
             { title: 'Cozinha', href: '/cozinha', icon: ChefHat, badgeKey: 'cozinha' as const },
             { title: 'Bar', href: '/bar', icon: Wine, badgeKey: 'bar' as const },
             { title: 'Sobremesas', href: '/sobremesas', icon: Cake, badgeKey: 'sobremesas' as const },
