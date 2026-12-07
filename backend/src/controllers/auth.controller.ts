@@ -7,8 +7,9 @@ import { BadRequestError, NotFoundError } from '../types/errors.js';
 import redisClient from '../config/redis.js';
 import jwt from 'jsonwebtoken';
 
+import { frontendUrl as urlDoFrontend } from '../utils/frontendUrl.js';
 const PROVIDERS_VALIDOS: OAuthProvider[] = ['google', 'microsoft'];
-const frontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:3000';
+const frontendUrl = () => urlDoFrontend();
 
 /**
  * Login de usuário (admin, garçom, bar, cozinha)

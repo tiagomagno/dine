@@ -103,7 +103,7 @@ function LoginAdminContent() {
 
     return (
         <main className="relative min-h-screen flex flex-col md:flex-row font-sans bg-white">
-            <section className="w-full md:w-1/2 flex flex-col justify-center px-8 md:px-16 lg:px-24 pt-12 pb-28 bg-white relative overflow-hidden">
+            <section className="painel w-full md:w-1/2 flex flex-col justify-center px-8 md:px-16 lg:px-24 pt-12 pb-28 bg-white relative overflow-hidden">
                 {/* Subtle Background Glow */}
                 <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary/5 rounded-full blur-[100px]"></div>
 

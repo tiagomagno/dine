@@ -132,13 +132,25 @@ Ainda abertos, em ordem de prioridade:
   que acontece com pedidos ainda não entregues?
 
 ### Banco de dados
-- Migração `20261207120000_reserva_mesa_colaborador_vigencia` (só acréscimo:
-  `reservas.mesa_id`, `criado_por_id`, `duracao_minutos`). Escrita à mão e
-  marcada como aplicada no banco local porque o `prisma migrate dev` acusa
-  **divergência antiga** entre o banco local e o histórico (ex.: tabela
-  `usuarios`) e pede para apagar o banco. Não resetar sem backup; investigar
-  a divergência antes do próximo `migrate dev`. Em produção, `migrate deploy`
-  aplica só essa migração.
+- Divergência entre o banco local e o histórico **resolvida** (2026-12-07):
+  `usuario_estabelecimentos` (usuário em várias lojas) e `usuarios.is_superadmin`
+  existiam só no banco local; agora estão na migração
+  `20261207200000_usuario_multiplas_lojas_superadmin` (copia o vínculo antigo
+  antes de remover as colunas). Testado num banco criado do zero: `migrate diff`
+  contra o schema vazio. No banco local ela foi marcada como aplicada.
+- Toda migração nova em produção ainda é manual: Terminal do backend no Coolify
+  → `npx prisma migrate deploy`.
+
+### Produção (Coolify, projeto Dine)
+- Recursos: backend, frontend, **PostgreSQL 18** e **Redis 8** (criados em
+  2026-12-07; banco novo, sem dados antigos). O MySQL legado ainda existe no
+  projeto, sem uso.
+- Variáveis do backend: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`,
+  `FRONTEND_URL`, `CORS_ORIGIN`, `BACKEND_URL`, `TRUST_PROXY=1`,
+  `NIXPACKS_NODE_VERSION`. Node 22.13 fixado em `nixpacks.toml`; o frontend
+  instala pelo `frontend/package-lock.json`.
+- Sem superadmin: a rota que cria superadmin exige um superadmin. Falta um
+  jeito de criar o primeiro.
 
 ### Segurança
 - Corrigido (2026-12-07): alterar/excluir reserva e item da fila buscava só
@@ -146,12 +158,10 @@ Ainda abertos, em ordem de prioridade:
 - Corrigido (2026-12-07): avaliações na Visão geral usam rota enxuta
   (`/gestor/dashboard/avaliacoes`). A rota antiga `/gestor/avaliacoes`
   (módulo Relacionamento) ainda devolve o usuário inteiro, com hash de senha.
-- O evento Socket.IO `join:estabelecimento` não exige login: qualquer um que
-  saiba o id da loja entra na sala e recebe todos os pedidos em tempo real.
-  A loja do cliente **não** usa essa sala (usa `join:comanda` com o código da
-  comanda, só recebe o sinal "mudou"); falta autenticar a sala do painel.
-4. As rotas `/api/comandas` são **públicas**, inclusive listar comandas ativas
-   e `PATCH /api/comandas/:id/status`. Precisam de autenticação/escopo.
+- Corrigido (2026-12-07): a sala Socket.IO `join:estabelecimento` exige o
+  token de login de alguém da equipe da loja (`utils/socketAuth.ts`).
+- Corrigido (2026-12-07): em `/api/comandas` só abrir comanda e buscar por
+  código continuam públicas; o resto exige login e a loja dona da comanda.
 5. Comanda individual (sem mesa) não fica salva no navegador.
 
 ### Operação

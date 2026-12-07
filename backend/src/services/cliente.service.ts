@@ -22,6 +22,7 @@ import { areaEntregaService } from './areaEntrega.service.js';
 import { decrypt } from '../utils/gateway-crypto.js';
 import { mercadoPagoAdapter } from './gateway/mercadopago.adapter.js';
 
+import { frontendUrl as urlDoFrontend } from '../utils/frontendUrl.js';
 interface IniciarPagamentoDTO {
     comandaCodigo: string;
     pedidoId?: string;
@@ -354,7 +355,7 @@ export class ClienteService {
         const codigo = await gerarCodigoComanda();
 
         // Pré-gerar QR code fora da transação (operação CPU local)
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = urlDoFrontend();
         let qrCodeDataUrl: string | null = null;
         try {
             qrCodeDataUrl = await QRCode.toDataURL(`${frontendUrl}/comanda/${codigo}`);
@@ -673,7 +674,7 @@ export class ClienteService {
         }
 
         // Cartão — Checkout Pro (redirect hospedado pelo Mercado Pago)
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = urlDoFrontend();
         const cobranca = await mercadoPagoAdapter.criarCheckoutCartao({
             valor,
             descricao,

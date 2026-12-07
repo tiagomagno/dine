@@ -21,23 +21,31 @@
         @apply bg-[#191919] text-[#f5f5f5] font-sans;
     }
 
+    /* Rolagem: trilho transparente (funciona no claro e no escuro) e alça na
+       cor primária. A borda transparente + background-clip afina a alça. */
     * {
         scrollbar-width: thin;
-        scrollbar-color: #e9463c #212121;
+        scrollbar-color: rgba(233, 70, 60, 0.75) transparent;
     }
 
     *::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
+        width: 10px;
+        height: 10px;
     }
 
     *::-webkit-scrollbar-track {
-        background: #212121;
+        background: transparent;
     }
 
     *::-webkit-scrollbar-thumb {
+        background-color: rgba(233, 70, 60, 0.75);
+        border: 3px solid transparent;
+        background-clip: content-box;
+        border-radius: 9999px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
         background-color: #e9463c;
-        border-radius: 3px;
     }
 }
 
@@ -50,8 +58,22 @@
        campos e textos sem cor própria ficam escuros e legíveis. :where() deixa
        a especificidade em zero — classes do Tailwind no elemento continuam
        valendo. */
+    :where(.painel) {
+        /* Fundo claro: sem isso o Chrome usa o esquema escuro da página e pinta
+           de cinza os campos que ele preenche sozinho (autofill). */
+        color-scheme: light;
+    }
     :where(.painel) :where(input, select, textarea) {
         color: #111827;
+    }
+    /* Autofill do Chrome no padrão dos campos (fundo claro, texto escuro) */
+    :where(.painel) :where(input, textarea, select):-webkit-autofill,
+    :where(.painel) :where(input, textarea, select):-webkit-autofill:hover,
+    :where(.painel) :where(input, textarea, select):-webkit-autofill:focus {
+        -webkit-text-fill-color: #111827;
+        -webkit-box-shadow: 0 0 0 1000px #f9fafb inset;
+        caret-color: #111827;
+        transition: background-color 9999s ease-out 0s;
     }
     :where(.painel) :where(input, textarea)::placeholder {
         color: #9ca3af;

@@ -273,7 +273,7 @@ function Step1({ data, onChange, onNext }: Step1Props) {
                 </div>
 
                 {redesParaEscolher.length > 0 && (
-                    <div className="relative mt-3 inline-block">
+                    <div className="mt-3">
                         <button type="button" onClick={() => setMostrarSeletorRede((v) => !v)}
                             className="flex items-center gap-2 text-sm font-semibold text-[#e9463c] hover:underline">
                             <span className="material-symbols-outlined text-lg">add_circle</span>
@@ -287,7 +287,8 @@ function Step1({ data, onChange, onNext }: Step1Props) {
                                     exit={{ opacity: 0, scale: 0.95 }}
                                     transition={{ duration: 0.15, ease: EASE_OUT }}
                                     style={{ transformOrigin: 'top left' }}
-                                    className="absolute z-10 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
+                                    // No fluxo (não flutuante): o card tem overflow-hidden e cortava a lista
+                                    className="mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
                                     {redesParaEscolher.map((r) => (
                                         <button key={r.rede} type="button" onClick={() => adicionarRede(r.rede)}
                                             className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left">
@@ -656,7 +657,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                 type="button"
                                 onClick={() => selecionarTipoNegocio(preset)}
                                 aria-pressed={selecionado}
-                                className={`text-left p-4 rounded-xl border-2 transition-colors duration-150 ${selecionado
+                                className={`min-w-0 text-left p-4 rounded-xl border-2 transition-colors duration-150 ${selecionado
                                     ? 'border-[#e9463c] bg-[#e9463c]/5'
                                     : 'border-gray-200 bg-white hover:border-[#e9463c]/40'
                                     }`}
@@ -665,7 +666,12 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                     }`}>
                                     <span className="material-symbols-outlined text-lg">{preset.icon}</span>
                                 </div>
-                                <h3 className="font-bold text-sm text-gray-900">{preset.label}</h3>
+                                <h3 className="font-bold text-sm text-gray-900 break-words">
+                                    {/* Quebra depois da barra ("Hotel/" + "Hospedagem") em vez de no meio da palavra */}
+                                    {preset.label.split('/').map((parte, i, partes) => (
+                                        <span key={i}>{parte}{i < partes.length - 1 && <>/<wbr /></>}</span>
+                                    ))}
+                                </h3>
                                 <p className="text-xs text-gray-500 mt-1">{preset.descricao}</p>
                             </button>
                         );
@@ -776,7 +782,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                                 const end = data[field].split(' - ')[1] || '23:00';
                                                 onChange(field, `${e.target.value} - ${end}`);
                                             }}
-                                            className="appearance-none pl-3 pr-7 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:border-[#e9463c]/40 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none cursor-pointer transition-all"
+                                            className="appearance-none bg-none bg-white pl-3 pr-7 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:border-[#e9463c]/40 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none cursor-pointer transition-all"
                                         >
                                             {Array.from({ length: 24 }).map((_, i) => {
                                                 const hr = i.toString().padStart(2, '0') + ':00';
@@ -794,7 +800,7 @@ function Step4({ data, onChange, onNext, onBack }: Step4Props) {
                                                 const start = data[field].split(' - ')[0] || '10:00';
                                                 onChange(field, `${start} - ${e.target.value}`);
                                             }}
-                                            className="appearance-none pl-3 pr-7 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:border-[#e9463c]/40 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none cursor-pointer transition-all"
+                                            className="appearance-none bg-none bg-white pl-3 pr-7 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:border-[#e9463c]/40 focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none cursor-pointer transition-all"
                                         >
                                             {Array.from({ length: 24 }).map((_, i) => {
                                                 const hr = i.toString().padStart(2, '0') + ':00';
@@ -1038,8 +1044,20 @@ function SidebarStep5() {
     );
 }
 
+// Tempo na tela de sucesso antes de abrir o painel sozinho
+const SEGUNDOS_ATE_PAINEL = 4;
+
 function StepSuccess() {
     const router = useRouter();
+    const [restante, setRestante] = useState(SEGUNDOS_ATE_PAINEL);
+
+    // Vai direto para o painel depois de alguns segundos (sem passo extra)
+    useEffect(() => {
+        const ir = setTimeout(() => router.push('/admin/dashboard'), SEGUNDOS_ATE_PAINEL * 1000);
+        const tick = setInterval(() => setRestante((r) => Math.max(0, r - 1)), 1000);
+        return () => { clearTimeout(ir); clearInterval(tick); };
+    }, [router]);
+
     return (
         <div className="flex-grow flex items-center justify-center py-12 relative overflow-hidden">
             <div className="absolute top-1/4 left-10 w-64 h-64 bg-[#e9463c]/10 rounded-full blur-3xl opacity-60 pointer-events-none -z-10"></div>
@@ -1068,22 +1086,23 @@ function StepSuccess() {
                         <br />
                         <span className="text-xl md:text-2xl font-semibold text-slate-600 block mt-2">Sua conta foi configurada com sucesso</span>
                     </h1>
-                    <p className="text-slate-500 text-base md:text-lg mb-10 max-w-lg mx-auto leading-relaxed">
+                    <p className="text-slate-500 text-base md:text-lg mb-8 max-w-lg mx-auto leading-relaxed">
                         Bem-vindo ao DINE. Agora você já pode começar a usar o painel e revolucionar sua operação.
                     </p>
 
-                    {/* Action Card Section */}
-                    <div className="bg-slate-50 rounded-xl p-6 border border-slate-100">
-                        <div className="flex flex-col gap-4">
-                            <div className="flex items-center gap-2 justify-center text-[#e9463c] font-bold uppercase tracking-wider text-xs">
-                                <span className="material-symbols-outlined text-sm">rocket_launch</span>
-                                Próximos Passos
-                            </div>
-                            <button onClick={() => router.push('/admin/dashboard')} className="w-full cursor-pointer flex items-center justify-center rounded-lg h-12 px-6 bg-[#e9463c] hover:bg-[#d42e24] text-white text-base font-bold shadow-lg shadow-orange-500/20 transition-[transform,background-color] duration-150 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0">
-                                <span className="mr-2">Acessar meu Painel</span>
-                                <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                            </button>
+                    {/* Abre o painel sozinho; barra mostra o tempo */}
+                    <div className="max-w-xs mx-auto">
+                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <motion.div
+                                initial={{ width: '0%' }}
+                                animate={{ width: '100%' }}
+                                transition={{ duration: SEGUNDOS_ATE_PAINEL, ease: 'linear' }}
+                                className="h-full bg-[#e9463c]"
+                            />
                         </div>
+                        <p className="mt-3 text-sm text-slate-500" aria-live="polite">
+                            Abrindo seu painel{restante > 0 ? ` em ${restante}s` : '…'}
+                        </p>
                     </div>
                 </div>
             </motion.div>
