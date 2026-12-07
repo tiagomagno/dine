@@ -92,6 +92,7 @@ export default function AdminDashboardPage() {
     const [loading, setLoading] = useState(true);
     const [nomeGestor, setNomeGestor] = useState('');
     const [periodo, setPeriodo] = useState<Periodo>('hoje');
+    const [verAvaliacoes, setVerAvaliacoes] = useState(false);
 
     useEffect(() => {
         carregarDashboard(periodo);
@@ -144,11 +145,32 @@ export default function AdminDashboardPage() {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-900">{saudacao()}{nomeGestor ? `, ${nomeGestor}` : ''}.</h1>
-                    <p className="text-gray-500 text-sm mt-0.5">
-                        {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
-                    </p>
+                <div className="flex items-center gap-5 min-w-0">
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-900">{saudacao()}{nomeGestor ? `, ${nomeGestor}` : ''}.</h1>
+                        <p className="text-gray-500 text-sm mt-0.5">
+                            {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                        </p>
+                    </div>
+                    {/* Avaliação dos clientes: ao lado do título, com divisor vertical */}
+                    <span className="hidden sm:block w-px self-stretch bg-gray-200" />
+                    <div className="hidden sm:block leading-tight">
+                        <p className="text-xs font-medium text-gray-500">Avaliação dos clientes</p>
+                        {stats?.avaliacoes && stats.avaliacoes.total > 0 ? (
+                            <div className="flex items-center gap-2 mt-0.5">
+                                <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                                <span className="text-lg font-bold text-gray-900">
+                                    {((stats.avaliacoes.mediaAtendimento + stats.avaliacoes.mediaComida) / 2).toFixed(1).replace('.', ',')}
+                                </span>
+                                <span className="text-xs text-gray-500">({stats.avaliacoes.total})</span>
+                                <button onClick={() => setVerAvaliacoes(true)} className="text-xs font-semibold text-[#e9463c] hover:underline">
+                                    Ver todas
+                                </button>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-gray-400 mt-0.5">Ainda sem avaliações</p>
+                        )}
+                    </div>
                 </div>
                 <button
                     onClick={() => carregarDashboard(periodo)}
@@ -209,37 +231,6 @@ export default function AdminDashboardPage() {
                     color="purple"
                     loading={loading}
                 />
-            </div>
-
-            {/* Avaliações */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {stats?.avaliacoes && stats.avaliacoes.total > 0 ? (
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                        <div className="flex items-center justify-between mb-3">
-                            <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-sm">
-                                <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                                Satisfação do Cliente
-                            </h3>
-                            <span className="text-xs text-gray-500">{stats.avaliacoes.total} avaliações</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
-                                <p className="text-xs font-medium text-gray-500 mb-1">Atendimento</p>
-                                <span className="text-xl font-bold text-gray-900">{stats.avaliacoes.mediaAtendimento.toFixed(1)}</span>
-                                <span className="text-xs text-gray-500"> / 5.0</span>
-                            </div>
-                            <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
-                                <p className="text-xs font-medium text-gray-500 mb-1">Comida</p>
-                                <span className="text-xl font-bold text-gray-900">{stats.avaliacoes.mediaComida.toFixed(1)}</span>
-                                <span className="text-xs text-gray-500"> / 5.0</span>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center justify-center text-center">
-                        <p className="text-sm text-gray-400">Ainda sem avaliações de clientes</p>
-                    </div>
-                )}
             </div>
 
             {/* Gráficos - linha única */}
@@ -385,6 +376,52 @@ export default function AdminDashboardPage() {
                     ) : (
                         <p className="text-sm text-gray-400 text-center py-8">Nenhum produto esgotado</p>
                     )}
+                </div>
+            </div>
+            {verAvaliacoes && <ModalAvaliacoes onFechar={() => setVerAvaliacoes(false)} />}
+        </div>
+    );
+}
+
+interface AvaliacaoResumo {
+    id: string;
+    notaAtendimento: number;
+    notaComida: number;
+    comentario?: string | null;
+    createdAt: string;
+    comanda?: { codigo: string; mesaRelacao?: { numero: string } | null } | null;
+}
+
+/** Todas as avaliações (modal da Visão geral). */
+function ModalAvaliacoes({ onFechar }: { onFechar: () => void }) {
+    const [lista, setLista] = useState<AvaliacaoResumo[] | null>(null);
+    useEffect(() => {
+        api.get<AvaliacaoResumo[]>('/gestor/dashboard/avaliacoes').then(setLista).catch(() => setLista([]));
+    }, []);
+    const estrelas = (n: number) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
+    return (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onFechar}>
+            <div className="bg-white rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
+                <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+                    <h2 className="font-bold text-lg text-gray-900">Avaliações dos clientes</h2>
+                    <button onClick={onFechar} aria-label="Fechar" className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500">✕</button>
+                </div>
+                <div className="overflow-y-auto p-5 space-y-3">
+                    {lista === null && <p className="text-sm text-gray-400 text-center py-6">Carregando…</p>}
+                    {lista?.length === 0 && <p className="text-sm text-gray-400 text-center py-6">Nenhuma avaliação ainda.</p>}
+                    {lista?.map(a => (
+                        <div key={a.id} className="rounded-xl border border-gray-100 p-3">
+                            <div className="flex items-center justify-between text-xs text-gray-500">
+                                <span>{a.comanda?.mesaRelacao?.numero ? `Mesa ${a.comanda.mesaRelacao.numero}` : `Comanda ${a.comanda?.codigo ?? ''}`}</span>
+                                <span>{new Date(a.createdAt).toLocaleDateString('pt-BR')}</span>
+                            </div>
+                            <div className="mt-1.5 grid grid-cols-2 gap-2 text-sm">
+                                <span className="text-gray-600">Atendimento <span className="text-yellow-500">{estrelas(a.notaAtendimento)}</span></span>
+                                <span className="text-gray-600">Comida <span className="text-yellow-500">{estrelas(a.notaComida)}</span></span>
+                            </div>
+                            {a.comentario && <p className="mt-2 text-sm text-gray-700 italic">&quot;{a.comentario}&quot;</p>}
+                        </div>
+                    ))}
                 </div>
             </div>
         </div>

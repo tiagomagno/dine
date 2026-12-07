@@ -29,6 +29,7 @@ router.use(authMiddleware, requireGestor);
  * @access Private (Gestor)
  */
 router.get('/dashboard', dashboardController.getDashboardStats);
+router.get('/dashboard/avaliacoes', dashboardController.listarAvaliacoesResumo);
 router.get('/analytics', dashboardController.getAnalytics);
 router.get('/pedidos', dashboardController.listarPedidosRecentes);
 

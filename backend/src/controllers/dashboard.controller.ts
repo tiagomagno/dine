@@ -296,11 +296,14 @@ export const listarPedidosRecentes = async (req: Request, res: Response) => {
             return res.status(400).json({ message: 'Estabelecimento não identificado' });
         }
 
-        const limit = Math.min(Number(req.query.limit) || 8, 50);
+        const limit = Math.min(Number(req.query.limit) || 8, 100);
         const statusParam = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined;
         // ?abertas=1 → só pedidos de comandas ainda em andamento. Uma comanda já
         // paga/finalizada não pede atenção, mesmo com pedido parado em "recebido".
         const soAbertas = req.query.abertas === '1' || req.query.abertas === 'true';
+        // ?desde=<ISO> → só pedidos movimentados a partir dessa data (histórico do dia)
+        const desde = typeof req.query.desde === 'string' ? new Date(req.query.desde) : null;
+        const filtroDesde = desde && !Number.isNaN(desde.getTime()) ? { updatedAt: { gte: desde } } : {};
 
         const pedidos = await prisma.pedido.findMany({
             where: {
@@ -309,6 +312,7 @@ export const listarPedidosRecentes = async (req: Request, res: Response) => {
                     ...(soAbertas && { status: { in: ['ativa', 'aguardando_pagamento'] } }),
                 },
                 ...(statusParam && { status: { in: statusParam as any[] } }),
+                ...filtroDesde,
             },
             include: {
                 ...pedidoInclude,
@@ -319,7 +323,7 @@ export const listarPedidosRecentes = async (req: Request, res: Response) => {
                     },
                 },
             },
-            orderBy: { createdAt: 'desc' },
+            orderBy: desde ? { updatedAt: 'desc' } : { createdAt: 'desc' },
             take: limit,
         });
 
@@ -327,5 +331,35 @@ export const listarPedidosRecentes = async (req: Request, res: Response) => {
     } catch (error) {
         console.error('Erro no listarPedidosRecentes:', error);
         return res.status(500).json({ message: 'Erro ao buscar pedidos recentes' });
+    }
+};
+
+/**
+ * Avaliações para o modal da Visão geral: só o necessário (notas, comentário,
+ * data, mesa/comanda) — sem dados pessoais do cliente nem do usuário.
+ * Fica fora do módulo Relacionamento (a nota média é do núcleo).
+ */
+export const listarAvaliacoesResumo = async (req: Request, res: Response) => {
+    try {
+        const estabelecimentoId = (req as any).user?.estabelecimentoId;
+        if (!estabelecimentoId) return res.status(400).json({ message: 'Estabelecimento não identificado' });
+
+        const avaliacoes = await prisma.avaliacao.findMany({
+            where: { estabelecimentoId },
+            select: {
+                id: true,
+                notaAtendimento: true,
+                notaComida: true,
+                comentario: true,
+                createdAt: true,
+                comanda: { select: { codigo: true, mesaRelacao: { select: { numero: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+        });
+        return res.json(avaliacoes);
+    } catch (error) {
+        console.error('Erro no listarAvaliacoesResumo:', error);
+        return res.status(500).json({ message: 'Erro ao buscar avaliações' });
     }
 };
