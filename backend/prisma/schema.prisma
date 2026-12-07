@@ -140,6 +140,7 @@ model Usuario {
   avaliacoesRecebidas    Avaliacao[]
   corridasComoEntregador Corrida[]               @relation("EntregadorCorridas")
   localizacoes           LocalizacaoEntregador[]
+  reservasCriadas        Reserva[]               @relation("ReservasCriadas")
 
   @@unique([provider, providerId])
   @@map("usuarios")
@@ -194,6 +195,7 @@ model Mesa {
   estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
   comandas        Comanda[]
   grupos          MesaGrupo[]
+  reservas        Reserva[]
 
   @@unique([estabelecimentoId, numero])
   @@map("mesas")
@@ -880,14 +882,22 @@ model Reserva {
   dataHora          DateTime @map("data_hora")
   observacoes       String?  @db.Text
   status            StatusReserva @default(pendente)
+  // Mesa reservada, colaborador que fez o agendamento e vigência (duração a
+  // partir de dataHora). Opcionais: reservas antigas seguem válidas.
+  mesaId            String?  @map("mesa_id")
+  criadoPorId       String?  @map("criado_por_id")
+  duracaoMinutos    Int      @default(120) @map("duracao_minutos")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+  mesa            Mesa?           @relation(fields: [mesaId], references: [id], onDelete: SetNull)
+  criadoPor       Usuario?        @relation("ReservasCriadas", fields: [criadoPorId], references: [id], onDelete: SetNull)
 
   @@index([estabelecimentoId])
   @@index([dataHora])
   @@index([status])
+  @@index([mesaId])
   @@map("reservas")
 }
 
