@@ -150,7 +150,9 @@ export default function MesasPage() {
                 toast.success('Mesa deletada!');
                 carregarMesas();
             } else {
-                toast.error('Erro ao deletar mesa');
+                // Mostra o motivo (ex.: comandas abertas na mesa)
+                const erro = await response.json().catch(() => ({}));
+                toast.error(erro.error?.message || erro.error || erro.message || 'Erro ao deletar mesa', { duration: 6000 });
             }
         } catch (error) {
             console.error('Erro:', error);
