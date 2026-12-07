@@ -1,17 +1,25 @@
 import prisma from '../config/database.js';
 
 /**
- * Chaves de feature válidas hoje. Cada uma cobre um bloco do menu do painel
- * do cliente (ver `frontend/components/PainelSidebar.tsx`). Vendas
- * (Pedidos/Cardápio/Mesas) não entra aqui — fica sempre ligada.
+ * Módulos opcionais da plataforma, ligados/desligados globalmente pelo
+ * superadmin em /superadmin/configuracoes.
+ *
+ * O núcleo do MVP NÃO entra aqui e fica sempre ligado: Pedidos, Cardápio,
+ * Mesas/QR Code, Garçom, Produção (Cozinha/Bar/Sobremesas), Caixa,
+ * Usuários, Relatórios e Configurações.
+ *
+ * Os blocos abaixo cobrem o que cresceu além do MVP. Para o lançamento,
+ * só Reservas e Fila de Espera vêm ligados; o resto fica desligado até
+ * ser religado pelo superadmin (o código continua no repositório).
  */
 export const FEATURE_KEYS = [
     'reservas',
     'fila_espera',
-    'garcom',
-    'producao',
+    'delivery',
     'relacionamento',
-    'gestao',
+    'omnichannel',
+    'pagamentos_online',
+    'multi_loja',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -19,21 +27,23 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_LABELS: Record<FeatureKey, string> = {
     reservas: 'Reservas',
     fila_espera: 'Fila de Espera',
-    garcom: 'Garçom',
-    producao: 'Produção (Cozinha, Bar, Sobremesas, Expedição)',
-    relacionamento: 'Relacionamento (Clientes, Cupons, Campanhas, Avaliações)',
-    gestao: 'Gestão (Relatórios, Estabelecimentos, Usuários, Caixa, Pagamentos)',
+    delivery: 'Delivery (Entregadores, Expedição, Áreas de Entrega)',
+    relacionamento: 'Relacionamento (Clientes, Cupons, Campanhas, Avaliações, Automações)',
+    omnichannel: 'Canais Externos (iFood e outros)',
+    pagamentos_online: 'Pagamentos Online (gateway, PIX/cartão pelo app do cliente)',
+    multi_loja: 'Multi-loja (vários estabelecimentos por conta)',
 };
 
-// MVP: tudo começa desativado, exceto o fluxo essencial (Pedidos, Cardápio,
-// Mesas/QR Code), que não é uma feature opcional.
+// Lançamento: pagamento da conta é feito na casa (caixa), sem pagamento
+// online pelo cliente; delivery e módulos de marketing ficam para depois.
 const DEFAULTS: Record<FeatureKey, boolean> = {
-    reservas: false,
-    fila_espera: false,
-    garcom: false,
-    producao: false,
+    reservas: true,
+    fila_espera: true,
+    delivery: false,
     relacionamento: false,
-    gestao: false,
+    omnichannel: false,
+    pagamentos_online: false,
+    multi_loja: false,
 };
 
 function isFeatureKey(chave: string): chave is FeatureKey {

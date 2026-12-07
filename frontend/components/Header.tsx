@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { LogOut, Search, Bell, Volume2, VolumeX, Menu, ExternalLink, Pause, Play } from 'lucide-react';
+import { LogOut, Search, Bell, Volume2, VolumeX, Menu, Eye, Pause, Play, ChevronDown, UserCog } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { io, Socket } from 'socket.io-client';
 import { config } from '@/lib/config';
@@ -58,7 +58,24 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
     const [somAtivo, setSomAtivo] = useState(true);
     const [pedidosAguardando, setPedidosAguardando] = useState(0);
     const [busca, setBusca] = useState('');
+    const [menuAberto, setMenuAberto] = useState(false);
+    const menuRef = useRef<HTMLDivElement | null>(null);
     const socketRef = useRef<Socket | null>(null);
+
+    // Fecha o menu do usuário ao clicar fora ou apertar Esc
+    useEffect(() => {
+        if (!menuAberto) return;
+        const fecharClique = (e: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuAberto(false);
+        };
+        const fecharEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuAberto(false); };
+        document.addEventListener('mousedown', fecharClique);
+        document.addEventListener('keydown', fecharEsc);
+        return () => {
+            document.removeEventListener('mousedown', fecharClique);
+            document.removeEventListener('keydown', fecharEsc);
+        };
+    }, [menuAberto]);
 
     useEffect(() => {
         const salvo = localStorage.getItem('somNotificacao');
@@ -68,7 +85,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
     const carregarPedidosAguardando = async () => {
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch(`${config.socketUrl}/api/gestor/pedidos?status=${STATUS_AGUARDANDO.join(',')}&limit=50`, {
+            const res = await fetch(`${config.socketUrl}/api/gestor/pedidos?status=${STATUS_AGUARDANDO.join(',')}&abertas=1&limit=50`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
@@ -145,9 +162,9 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                         <Menu className="w-5 h-5" />
                     </button>
                     {lojaCfg && (
-                        <div className="hidden lg:flex items-center gap-3 shrink-0 pr-4 border-r border-gray-200">
+                        <div className="hidden md:flex items-center gap-3 shrink-0 pr-4 border-r border-gray-200">
                             <span className={cn('w-2 h-2 rounded-full shrink-0', lojaAberta ? 'bg-green-500' : 'bg-gray-300')} />
-                            <div className="leading-tight">
+                            <div className="leading-tight hidden lg:block">
                                 <p className="text-xs font-bold text-gray-800">
                                     {pausaManual ? 'Loja pausada' : lojaAberta ? 'Loja aberta' : 'Loja fechada'}
                                 </p>
@@ -156,15 +173,14 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                                 </p>
                             </div>
                             {slug && (
-                                <a
-                                    href={`/loja/${slug}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="flex items-center gap-1 text-xs font-semibold text-[#e9463c] hover:text-[#d42e24]"
+                                <button
+                                    onClick={() => router.push('/admin/loja/configuracoes')}
+                                    title="Ver como o cliente vê sua loja"
+                                    className="flex items-center gap-1 text-xs font-semibold text-[#e9463c] hover:text-[#d42e24] whitespace-nowrap"
                                 >
                                     Ver loja
-                                    <ExternalLink className="w-3 h-3" />
-                                </a>
+                                    <Eye className="w-3.5 h-3.5" />
+                                </button>
                             )}
                             {onTogglePausaLoja && (
                                 <button
@@ -181,7 +197,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                             )}
                         </div>
                     )}
-                    <form onSubmit={handleBusca} className="hidden md:block relative w-64 shrink-0">
+                    <form onSubmit={handleBusca} className="hidden md:block relative w-40 lg:w-64 shrink-0">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <input
                             type="text"
@@ -204,8 +220,8 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                     </button>
 
                     <button
-                        onClick={() => router.push('/admin/produtos')}
-                        title="Pedidos aguardando atenção"
+                        onClick={() => router.push('/admin/pedidos')}
+                        title={pedidosAguardando > 0 ? `${pedidosAguardando} pedido(s) aguardando atenção` : 'Nenhum pedido aguardando'}
                         className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
                     >
                         <Bell className="w-5 h-5" />
@@ -218,24 +234,76 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
 
                     <div className="w-px h-8 bg-gray-200 mx-1" />
 
-                    {/* Info do Usuário */}
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-[#e9463c]/10 text-[#e9463c] font-bold text-sm flex items-center justify-center shrink-0">
-                            {iniciais(nomeCompleto || userName)}
-                        </div>
-                        <div className="hidden sm:block">
-                            {userName && <p className="text-sm font-semibold text-gray-900 leading-tight">{userName}</p>}
-                            {userRole && <p className="text-xs text-gray-500 leading-tight">{userRole}</p>}
-                        </div>
-                    </div>
+                    {/* Menu do usuário: perfil e sair */}
+                    <div className="relative" ref={menuRef}>
+                        <button
+                            onClick={() => setMenuAberto(v => !v)}
+                            aria-haspopup="menu"
+                            aria-expanded={menuAberto}
+                            className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
+                        >
+                            <div className="w-9 h-9 rounded-full bg-[#e9463c]/10 text-[#e9463c] font-bold text-sm flex items-center justify-center shrink-0">
+                                {iniciais(nomeCompleto || userName)}
+                            </div>
+                            <div className="hidden sm:block text-left">
+                                {userName && <p className="text-sm font-semibold text-gray-900 leading-tight">{userName}</p>}
+                                {userRole && <p className="text-xs text-gray-500 leading-tight">{userRole}</p>}
+                            </div>
+                            <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', menuAberto && 'rotate-180')} />
+                        </button>
 
-                    <button
-                        onClick={handleLogout}
-                        className="flex items-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium text-sm"
-                    >
-                        <LogOut className="w-4 h-4" />
-                        <span className="hidden sm:inline">Sair</span>
-                    </button>
+                        {menuAberto && (
+                            <div role="menu" className="absolute right-0 mt-2 w-52 bg-white rounded-xl border border-gray-100 shadow-lg py-1.5 z-50">
+                                <button
+                                    role="menuitem"
+                                    onClick={() => { setMenuAberto(false); router.push('/admin/configuracoes'); }}
+                                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                                >
+                                    <UserCog className="w-4 h-4 text-gray-400" />
+                                    Perfil
+                                </button>
+                                {/* Em telas pequenas os controles da loja saem do topo e ficam aqui */}
+                                {lojaCfg && (
+                                    <div className="md:hidden">
+                                        <div className="my-1 h-px bg-gray-100" />
+                                        <p className="px-4 pt-1.5 pb-1 text-[11px] font-semibold text-gray-400">
+                                            {pausaManual ? 'Loja pausada' : lojaAberta ? 'Loja aberta' : 'Loja fechada'}
+                                        </p>
+                                        {slug && (
+                                            <button
+                                                role="menuitem"
+                                                onClick={() => { setMenuAberto(false); router.push('/admin/loja/configuracoes'); }}
+                                                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                                            >
+                                                <Eye className="w-4 h-4 text-gray-400" />
+                                                Ver loja
+                                            </button>
+                                        )}
+                                        {onTogglePausaLoja && (
+                                            <button
+                                                role="menuitem"
+                                                onClick={() => { setMenuAberto(false); onTogglePausaLoja(); }}
+                                                disabled={pausandoLoja}
+                                                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                            >
+                                                {pausaManual ? <Play className="w-4 h-4 text-gray-400" /> : <Pause className="w-4 h-4 text-gray-400" />}
+                                                {pausaManual ? 'Retomar pedidos' : 'Pausar pedidos'}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                <div className="my-1 h-px bg-gray-100" />
+                                <button
+                                    role="menuitem"
+                                    onClick={handleLogout}
+                                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50"
+                                >
+                                    <LogOut className="w-4 h-4" />
+                                    Sair
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

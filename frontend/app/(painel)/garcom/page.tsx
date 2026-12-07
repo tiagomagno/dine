@@ -1,12 +1,11 @@
 'use client';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { config } from "@/lib/config";
 
-
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, FileText, Clock, Users, DollarSign, RefreshCw, X, Check } from 'lucide-react';
+import { CreditCard, X, BellRing, Banknote, QrCode, ChevronRight, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { config } from '@/lib/config';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 interface Comanda {
     id: string;
@@ -14,353 +13,312 @@ interface Comanda {
     nomeCliente: string;
     mesa?: string;
     mesaRelacao?: { numero: string };
-    formaPagamento: 'imediato' | 'final';
     totalEstimado: number;
     status: string;
     pedidos: Array<{
         id: string;
         status: string;
-        itens: Array<{
-            quantidade: number;
-            produto: { nome: string };
-        }>;
+        itens: Array<{ quantidade: number; produto: { nome: string } }>;
     }>;
     createdAt: string;
 }
 
+/** Pedido pronto no bar/cozinha esperando o garçom levar à mesa */
+interface Entrega {
+    id: string;
+    numeroPedido: number;
+    destino?: 'BAR' | 'COZINHA' | null;
+    prontoAt?: string;
+    createdAt: string;
+    itens: Array<{ quantidade: number; observacoes?: string | null; produto: { nome: string } }>;
+    comanda: { id: string; codigo: string; nomeCliente: string; mesa?: string | null; mesaRelacao?: { numero: string } | null };
+}
+
+const METODOS = [
+    { id: 'dinheiro', label: 'Dinheiro', icone: Banknote },
+    { id: 'pix', label: 'Pix', icone: QrCode },
+    { id: 'cartao_credito', label: 'Crédito', icone: CreditCard },
+    { id: 'cartao_debito', label: 'Débito', icone: CreditCard },
+] as const;
+
+function minutosDesde(iso?: string) {
+    if (!iso) return 0;
+    return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+}
+
+const moeda = (v: number) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export default function GarcomPage() {
     const router = useRouter();
     const [comandas, setComandas] = useState<Comanda[]>([]);
+    const [entregas, setEntregas] = useState<Entrega[]>([]);
     const [loading, setLoading] = useState(true);
-    const [filter, setFilter] = useState<'todas' | 'pagar_agora' | 'pagar_final'>('todas');
-    const [showPagamentoModal, setShowPagamentoModal] = useState(false);
-    const [comandaSelecionada, setComandaSelecionada] = useState<Comanda | null>(null);
+    const [entregando, setEntregando] = useState<string | null>(null);
+    const [pagando, setPagando] = useState<Comanda | null>(null);
+    const [metodo, setMetodo] = useState<string>('');
+    const [salvandoPagamento, setSalvandoPagamento] = useState(false);
 
-    useEffect(() => {
-        carregarComandas();
-        const interval = setInterval(carregarComandas, 30000);
-        return () => clearInterval(interval);
-    }, []);
-
-    const carregarComandas = async () => {
+    const carregar = useCallback(async (silencioso = false) => {
+        const token = localStorage.getItem('token');
+        if (!token) { router.push('/auth/login'); return; }
+        const headers = { 'Authorization': `Bearer ${token}` };
         try {
-            const token = localStorage.getItem('token');
-            if (!token) {
-                router.push('/auth/login');
-                return;
-            }
-
-            const response = await fetch(`${config.apiUrl}/garcom/comandas?status=ativa`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                setComandas(data);
-            } else if (response.status === 401) {
-                toast.error('Sessão expirada');
-                router.push('/auth/login');
-            }
-        } catch (error) {
-            console.error('Erro ao carregar comandas:', error);
-            toast.error('Erro ao carregar comandas');
+            const [resComandas, resEntregas] = await Promise.all([
+                fetch(`${config.apiUrl}/garcom/comandas?status=ativa`, { headers }),
+                fetch(`${config.apiUrl}/garcom/entregas`, { headers }),
+            ]);
+            if (resComandas.status === 401) { toast.error('Sessão expirada'); router.push('/auth/login'); return; }
+            if (resComandas.ok) setComandas(await resComandas.json());
+            if (resEntregas.ok) setEntregas(await resEntregas.json());
+        } catch {
+            if (!silencioso) toast.error('Erro ao carregar comandas');
         } finally {
             setLoading(false);
         }
-    };
+    }, [router]);
 
-    const abrirModalPagamento = (comanda: Comanda) => {
-        setComandaSelecionada(comanda);
-        setShowPagamentoModal(true);
-    };
+    // Atualiza sozinho: a cada 8s e ao voltar para a aba
+    useEffect(() => {
+        carregar();
+        const poll = setInterval(() => { if (!document.hidden) carregar(true); }, 8000);
+        const aoVoltar = () => { if (!document.hidden) carregar(true); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => { clearInterval(poll); document.removeEventListener('visibilitychange', aoVoltar); };
+    }, [carregar]);
 
-    const processarPagamento = async (metodoPagamento: string) => {
-        if (!comandaSelecionada) return;
-
+    const marcarEntregue = async (pedidoId: string) => {
+        setEntregando(pedidoId);
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch(`${config.apiUrl}/garcom/comandas/${comandaSelecionada.id}/pagamento`, {
+            const response = await fetch(`${config.apiUrl}/garcom/pedidos/${pedidoId}/entregue`, {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ metodoPagamento }),
+                headers: { 'Authorization': `Bearer ${token}` },
             });
-
             if (response.ok) {
-                toast.success('Pagamento processado!');
-                setShowPagamentoModal(false);
-                setComandaSelecionada(null);
-                carregarComandas();
+                setEntregas((lista) => lista.filter((e) => e.id !== pedidoId));
+                toast.success('Pedido entregue');
+                carregar(true);
             } else {
-                toast.error('Erro ao processar pagamento');
+                const erro = await response.json().catch(() => ({}));
+                toast.error(erro.error?.message || erro.error || 'Não foi possível marcar como entregue');
+                carregar(true);
             }
-        } catch (error) {
-            console.error('Erro:', error);
-            toast.error('Erro ao processar pagamento');
+        } catch {
+            toast.error('Não foi possível marcar como entregue');
+        } finally {
+            setEntregando(null);
         }
     };
 
-    const fecharComanda = async (comandaId: string) => {
+    const confirmarPagamento = async () => {
+        if (!pagando || !metodo) return;
+        setSalvandoPagamento(true);
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch(`${config.apiUrl}/garcom/comandas/${comandaId}/fechar`, {
+            const response = await fetch(`${config.apiUrl}/garcom/comandas/${pagando.id}/pagar`, {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ metodoPagamento: metodo }),
             });
-
             if (response.ok) {
-                toast.success('Comanda fechada!');
-                carregarComandas();
+                toast.success(`Pagamento de ${pagando.nomeCliente} registrado`);
+                setPagando(null);
+                setMetodo('');
+                carregar(true);
             } else {
-                toast.error('Erro ao fechar comanda');
+                const erro = await response.json().catch(() => ({}));
+                toast.error(erro.error?.message || erro.error || 'Erro ao registrar pagamento');
             }
-        } catch (error) {
-            console.error('Erro:', error);
-            toast.error('Erro ao fechar comanda');
+        } catch {
+            toast.error('Erro ao registrar pagamento');
+        } finally {
+            setSalvandoPagamento(false);
         }
     };
-
-    const comandasFiltradas = comandas.filter(c => {
-        if (filter === 'pagar_agora') return c.formaPagamento === 'imediato';
-        if (filter === 'pagar_final') return c.formaPagamento === 'final';
-        return true;
-    });
-
-    const totalPagarAgora = comandas.filter(c => c.formaPagamento === 'imediato').length;
-    const totalPagarFinal = comandas.filter(c => c.formaPagamento === 'final').length;
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-                <div className="text-center">
-                    <LoadingSpinner size="lg" label="Carregando..." />
-                </div>
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <LoadingSpinner size="lg" label="Carregando..." />
             </div>
         );
     }
 
-    return (
-        <div className="min-h-screen bg-gray-50">
-            {/* Header Mobile */}
-            <div className="bg-white shadow-sm sticky top-0 z-40">
-                <div className="px-4 py-4">
-                    <div className="flex items-center justify-between mb-4">
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900">Comandas Ativas</h1>
-                            <p className="text-sm text-gray-600">{comandas.length} comandas abertas</p>
-                        </div>
-                        <button
-                            onClick={carregarComandas}
-                            className="p-3 bg-blue-50 text-blue-600 rounded-lg active:bg-blue-100"
-                        >
-                            <RefreshCw className="w-5 h-5" />
-                        </button>
-                    </div>
+    // Comandas com pedido pronto esperando entrega ganham destaque
+    const prontosPorComanda = entregas.reduce<Record<string, number>>((acc, e) => {
+        acc[e.comanda.id] = (acc[e.comanda.id] ?? 0) + 1;
+        return acc;
+    }, {});
 
-                    {/* Filtros - Mobile */}
-                    <div className="grid grid-cols-3 gap-2">
-                        <button
-                            onClick={() => setFilter('todas')}
-                            className={`py-3 rounded-lg text-sm font-medium transition-colors ${filter === 'todas'
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-gray-100 text-gray-700'
-                                }`}
-                        >
-                            Todas
-                            <span className="block text-xs mt-0.5">{comandas.length}</span>
-                        </button>
-                        <button
-                            onClick={() => setFilter('pagar_agora')}
-                            className={`py-3 rounded-lg text-sm font-medium transition-colors ${filter === 'pagar_agora'
-                                ? 'bg-green-600 text-white'
-                                : 'bg-gray-100 text-gray-700'
-                                }`}
-                        >
-                            Pagar Agora
-                            <span className="block text-xs mt-0.5">{totalPagarAgora}</span>
-                        </button>
-                        <button
-                            onClick={() => setFilter('pagar_final')}
-                            className={`py-3 rounded-lg text-sm font-medium transition-colors ${filter === 'pagar_final'
-                                ? 'bg-orange-600 text-white'
-                                : 'bg-gray-100 text-gray-700'
-                                }`}
-                        >
-                            Pagar Final
-                            <span className="block text-xs mt-0.5">{totalPagarFinal}</span>
-                        </button>
-                    </div>
+    // Ordena por número da mesa (sem mesa vai para o fim)
+    const comandasOrdenadas = [...comandas].sort((a, b) => {
+        const ma = Number(a.mesaRelacao?.numero ?? a.mesa ?? Infinity);
+        const mb = Number(b.mesaRelacao?.numero ?? b.mesa ?? Infinity);
+        return ma - mb;
+    });
+
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                        <UtensilsCrossed className="w-6 h-6 text-[#e9463c]" />
+                        Garçom
+                    </h1>
+                    <p className="text-gray-500 text-sm mt-0.5">Pedidos para levar às mesas e comandas em aberto.</p>
                 </div>
+                <span className="inline-flex items-center gap-2 text-xs text-gray-500 shrink-0">
+                    <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
+                    </span>
+                    Ao vivo
+                </span>
             </div>
 
-            {/* Lista de Comandas - Mobile Optimized */}
-            <div className="px-4 py-4 space-y-3 pb-20">
-                {comandasFiltradas.map((comanda) => {
-                    const totalItens = comanda.pedidos.reduce((sum, p) =>
-                        sum + p.itens.reduce((s, i) => s + i.quantidade, 0), 0
-                    );
-
-                    return (
-                        <div
-                            key={comanda.id}
-                            className="bg-white rounded-xl shadow-sm overflow-hidden"
-                        >
-                            {/* Header do Card */}
-                            <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
-                                <div className="flex items-start justify-between mb-2">
-                                    <div>
-                                        <h3 className="text-lg font-bold text-gray-900">
-                                            {comanda.codigo}
-                                        </h3>
-                                        <p className="text-sm text-gray-600">
-                                            {comanda.nomeCliente}
-                                        </p>
+            {/* Prontos para entregar — vêm do bar/cozinha quando marcam "pronto" */}
+            <section>
+                <div className="flex items-center gap-2 mb-3">
+                    <BellRing className="w-4 h-4 text-green-600" />
+                    <h2 className="text-sm font-semibold text-gray-900">Prontos para entregar</h2>
+                    <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-xs font-semibold">{entregas.length}</span>
+                </div>
+                {entregas.length === 0 ? (
+                    <p className="text-sm text-gray-400 bg-white rounded-xl border border-gray-100 px-4 py-5 text-center">Nada para entregar agora</p>
+                ) : (
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {entregas.map((e) => {
+                            const mesa = e.comanda.mesaRelacao?.numero ?? e.comanda.mesa;
+                            const espera = minutosDesde(e.prontoAt ?? e.createdAt);
+                            return (
+                                <div key={e.id} className="bg-white rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-green-500 p-3 flex gap-3">
+                                    <div className="w-14 shrink-0 text-center rounded-lg bg-gray-50 py-2 self-start">
+                                        <p className="text-[10px] uppercase tracking-wide text-gray-500">Mesa</p>
+                                        <p className="text-2xl font-bold text-gray-900 leading-none mt-0.5">{mesa ?? '—'}</p>
                                     </div>
-                                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${comanda.formaPagamento === 'imediato'
-                                        ? 'bg-green-100 text-green-700'
-                                        : 'bg-orange-100 text-orange-700'
-                                        }`}>
-                                        {comanda.formaPagamento === 'imediato' ? '💳 Pagar Agora' : '📋 Pagar Final'}
-                                    </span>
-                                </div>
-
-                                {comanda.mesaRelacao && (
-                                    <div className="flex items-center gap-2 text-sm text-gray-600">
-                                        <Users className="w-4 h-4" />
-                                        Mesa {comanda.mesaRelacao.numero}
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Informações */}
-                            <div className="p-4">
-                                <div className="grid grid-cols-2 gap-3 mb-4">
-                                    <div className="bg-gray-50 rounded-lg p-3">
-                                        <p className="text-xs text-gray-600 mb-1">Total</p>
-                                        <p className="text-xl font-bold text-gray-900">
-                                            R$ {Number(comanda.totalEstimado).toFixed(2)}
-                                        </p>
-                                    </div>
-                                    <div className="bg-gray-50 rounded-lg p-3">
-                                        <p className="text-xs text-gray-600 mb-1">Itens</p>
-                                        <p className="text-xl font-bold text-gray-900">
-                                            {totalItens}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Pedidos */}
-                                {comanda.pedidos.length > 0 && (
-                                    <div className="mb-4">
-                                        <p className="text-xs font-semibold text-gray-700 mb-2">
-                                            Pedidos ({comanda.pedidos.length})
-                                        </p>
-                                        <div className="space-y-1">
-                                            {comanda.pedidos.slice(0, 3).map((pedido) => (
-                                                <div key={pedido.id} className="text-xs text-gray-600 flex items-center gap-2">
-                                                    <span className={`w-2 h-2 rounded-full ${pedido.status === 'pronto' ? 'bg-green-500' :
-                                                        pedido.status === 'preparando' ? 'bg-yellow-500' :
-                                                            'bg-gray-400'
-                                                        }`}></span>
-                                                    {pedido.itens.map(i => `${i.quantidade}x ${i.produto.nome}`).join(', ')}
-                                                </div>
-                                            ))}
-                                            {comanda.pedidos.length > 3 && (
-                                                <p className="text-xs text-gray-500">
-                                                    +{comanda.pedidos.length - 3} pedidos
-                                                </p>
-                                            )}
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-sm font-semibold text-gray-900 truncate">{e.comanda.nomeCliente} · #{e.numeroPedido}</p>
+                                            <span className={`text-[11px] font-bold tabular-nums shrink-0 ${espera >= 5 ? 'text-red-600' : 'text-gray-500'}`}>{espera} min</span>
                                         </div>
+                                        <ul className="mt-1 space-y-0.5">
+                                            {e.itens.map((i, idx) => (
+                                                <li key={idx} className="text-[13px] text-gray-700 leading-snug">
+                                                    <span className="font-semibold">{i.quantidade}x</span> {i.produto.nome}
+                                                    {i.observacoes && <span className="block text-[11px] text-amber-700">⚠️ {i.observacoes}</span>}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <button
+                                            onClick={() => marcarEntregue(e.id)}
+                                            disabled={entregando === e.id}
+                                            className="mt-2 w-full py-2 rounded-lg bg-green-600 text-white text-xs font-bold active:bg-green-700 hover:bg-green-700 disabled:opacity-60"
+                                        >
+                                            {entregando === e.id ? 'Salvando…' : 'Entregue'}
+                                        </button>
                                     </div>
-                                )}
-
-                                {/* Ações - Mobile */}
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        onClick={() => abrirModalPagamento(comanda)}
-                                        className="py-3 bg-green-600 text-white rounded-lg font-semibold text-sm active:bg-green-700 flex items-center justify-center gap-2"
-                                    >
-                                        <CreditCard className="w-4 h-4" />
-                                        Registrar Pagamento
-                                    </button>
-                                    <button
-                                        onClick={() => router.push(`/garcom/comanda/${comanda.id}`)}
-                                        className="py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold text-sm active:bg-gray-200 flex items-center justify-center gap-2"
-                                    >
-                                        <FileText className="w-4 h-4" />
-                                        Ver Detalhes
-                                    </button>
                                 </div>
-                            </div>
-                        </div>
-                    );
-                })}
-
-                {comandasFiltradas.length === 0 && (
-                    <div className="text-center py-12">
-                        <FileText className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                        <p className="text-gray-500">Nenhuma comanda encontrada</p>
+                            );
+                        })}
                     </div>
                 )}
-            </div>
+            </section>
 
-            {/* Modal de Pagamento - Mobile */}
-            {showPagamentoModal && comandaSelecionada && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end">
-                    <div className="bg-white w-full rounded-t-3xl overflow-hidden">
-                        <div className="px-4 py-4 border-b border-gray-200 flex items-center justify-between">
-                            <h2 className="text-xl font-bold text-gray-900">Registrar Pagamento</h2>
-                            <button
-                                onClick={() => {
-                                    setShowPagamentoModal(false);
-                                    setComandaSelecionada(null);
-                                }}
-                                className="p-2 hover:bg-gray-100 rounded-lg"
-                            >
-                                <X className="w-6 h-6" />
+            {/* Comandas ativas — um card por comanda/mesa */}
+            <section>
+                <div className="flex items-center gap-2 mb-3">
+                    <h2 className="text-sm font-semibold text-gray-900">Comandas ativas</h2>
+                    <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full text-xs font-semibold">{comandas.length}</span>
+                </div>
+                {comandas.length === 0 ? (
+                    <p className="text-sm text-gray-400 bg-white rounded-xl border border-gray-100 px-4 py-5 text-center">Nenhuma comanda aberta</p>
+                ) : (
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                        {comandasOrdenadas.map((comanda) => {
+                            const mesa = comanda.mesaRelacao?.numero ?? comanda.mesa;
+                            const pedidosValidos = comanda.pedidos.filter(p => !['cancelado', 'recusado'].includes(p.status));
+                            const totalItens = pedidosValidos.reduce((s, p) => s + p.itens.reduce((t, i) => t + i.quantidade, 0), 0);
+                            const prontos = prontosPorComanda[comanda.id] ?? 0;
+                            return (
+                                <div key={comanda.id} className={`bg-white rounded-xl shadow-sm border p-3 flex flex-col ${prontos ? 'border-green-300' : 'border-gray-100'}`}>
+                                    <button
+                                        onClick={() => router.push(`/garcom/comanda/${comanda.id}`)}
+                                        className="text-left flex-1"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <p className="text-[10px] uppercase tracking-wide text-gray-500">{mesa ? 'Mesa' : 'Comanda'}</p>
+                                                <p className="text-xl font-bold text-gray-900 leading-tight">{mesa ?? comanda.codigo}</p>
+                                            </div>
+                                            <ChevronRight className="w-4 h-4 text-gray-300 mt-1 shrink-0" />
+                                        </div>
+                                        <p className="text-sm font-medium text-gray-800 truncate mt-1">{comanda.nomeCliente}</p>
+                                        <p className="text-[11px] text-gray-400 font-mono">{comanda.codigo}</p>
+                                        <p className="text-lg font-bold text-gray-900 mt-2 tabular-nums">{moeda(comanda.totalEstimado)}</p>
+                                        <p className="text-xs text-gray-500">
+                                            {totalItens} {totalItens === 1 ? 'item' : 'itens'} · {pedidosValidos.length} {pedidosValidos.length === 1 ? 'pedido' : 'pedidos'}
+                                        </p>
+                                        {prontos > 0 && (
+                                            <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-green-700 bg-green-50 rounded-full px-2 py-0.5">
+                                                <BellRing className="w-3 h-3" /> {prontos} para entregar
+                                            </p>
+                                        )}
+                                    </button>
+                                    <button
+                                        onClick={() => { setPagando(comanda); setMetodo(''); }}
+                                        className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-gray-700 text-xs font-semibold hover:bg-gray-50 active:bg-gray-100 flex items-center justify-center gap-1.5"
+                                    >
+                                        <CreditCard className="w-3.5 h-3.5" /> <span className="sm:hidden">Pagamento</span><span className="hidden sm:inline">Registrar pagamento</span>
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+
+            {/* Registrar pagamento — mesmo fluxo do Caixa */}
+            {pagando && (
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+                    <div className="absolute inset-0 bg-black/50" onClick={() => !salvandoPagamento && setPagando(null)} />
+                    <div className="relative bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl">
+                        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                            <h2 className="text-lg font-bold text-gray-900">Registrar pagamento</h2>
+                            <button onClick={() => setPagando(null)} disabled={salvandoPagamento} className="p-2 rounded-full text-gray-400 hover:bg-gray-100">
+                                <X className="w-5 h-5" />
                             </button>
                         </div>
-
-                        <div className="p-4">
-                            <div className="bg-blue-50 rounded-lg p-4 mb-4">
-                                <p className="text-sm text-gray-600 mb-1">Comanda</p>
-                                <p className="text-lg font-bold text-gray-900">{comandaSelecionada.codigo}</p>
-                                <p className="text-sm text-gray-600">{comandaSelecionada.nomeCliente}</p>
-                                <p className="text-2xl font-bold text-blue-600 mt-2">
-                                    R$ {Number(comandaSelecionada.totalEstimado).toFixed(2)}
-                                </p>
+                        <div className="p-5 space-y-4">
+                            <div className="flex items-center justify-between rounded-xl bg-gray-50 p-4">
+                                <div>
+                                    <p className="text-sm font-semibold text-gray-900">
+                                        {(pagando.mesaRelacao?.numero ?? pagando.mesa) ? `Mesa ${pagando.mesaRelacao?.numero ?? pagando.mesa} · ` : ''}{pagando.nomeCliente}
+                                    </p>
+                                    <p className="text-xs text-gray-500 font-mono">{pagando.codigo}</p>
+                                </div>
+                                <p className="text-xl font-bold text-gray-900 tabular-nums">{moeda(pagando.totalEstimado)}</p>
                             </div>
-
-                            <p className="text-sm font-semibold text-gray-700 mb-3">Método de Pagamento</p>
-                            <div className="space-y-2">
-                                <button
-                                    onClick={() => processarPagamento('dinheiro')}
-                                    className="w-full py-4 bg-green-600 text-white rounded-xl font-semibold active:bg-green-700 flex items-center justify-center gap-2"
-                                >
-                                    <DollarSign className="w-5 h-5" />
-                                    Dinheiro
-                                </button>
-                                <button
-                                    onClick={() => processarPagamento('cartao')}
-                                    className="w-full py-4 bg-blue-600 text-white rounded-xl font-semibold active:bg-blue-700 flex items-center justify-center gap-2"
-                                >
-                                    <CreditCard className="w-5 h-5" />
-                                    Cartão
-                                </button>
-                                <button
-                                    onClick={() => processarPagamento('pix')}
-                                    className="w-full py-4 bg-purple-600 text-white rounded-xl font-semibold active:bg-purple-700 flex items-center justify-center gap-2"
-                                >
-                                    <CreditCard className="w-5 h-5" />
-                                    PIX
-                                </button>
+                            <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">Forma de pagamento</p>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {METODOS.map(({ id, label, icone: Icone }) => (
+                                        <button
+                                            key={id}
+                                            onClick={() => setMetodo(id)}
+                                            className={`py-3 rounded-xl border-2 text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${metodo === id ? 'border-[#e9463c] bg-red-50 text-[#e9463c]' : 'border-gray-200 text-gray-700 hover:border-gray-300'}`}
+                                        >
+                                            <Icone className="w-4 h-4" /> {label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
+                            <button
+                                onClick={confirmarPagamento}
+                                disabled={!metodo || salvandoPagamento}
+                                className="w-full py-3 rounded-xl bg-[#e9463c] text-white font-bold hover:bg-[#d42e24] disabled:opacity-50"
+                            >
+                                {salvandoPagamento ? 'Registrando…' : `Confirmar ${moeda(pagando.totalEstimado)}`}
+                            </button>
                         </div>
                     </div>
                 </div>

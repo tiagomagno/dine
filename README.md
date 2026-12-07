@@ -265,36 +265,46 @@ O sistema deve suportar:
 
 ```
 dine/
-├── backend/          # API e lógica de negócio
-├── frontend/         # Interface do usuário
-├── database/         # Schemas e migrations
-├── docs/             # Documentação técnica
-└── README.md         # Este arquivo
+├── backend/              # API Express + Prisma (PostgreSQL) + Socket.io
+├── frontend/             # Next.js (loja pública, painel, garçom, KDS, caixa)
+├── database/             # Scripts SQL auxiliares
+├── docs/                 # Documentação técnica (comece por docs/ESTADO.md)
+├── pnpm-workspace.yaml   # Workspace pnpm (backend + frontend)
+└── README.md             # Este arquivo
 ```
 
 ---
 
-## 🛠️ Tecnologias Sugeridas
+## 🛠️ Stack
 
-- **Backend:** Node.js / Laravel / Django
-- **Frontend:** React / Vue.js / Next.js
-- **Database:** PostgreSQL / MySQL
-- **Real-time:** Socket.io / WebSockets
-- **Mobile:** PWA (Progressive Web App)
+- **Backend:** Node.js + Express 4 + TypeScript, Prisma 7, JWT, Zod, Socket.io
+- **Banco:** PostgreSQL 15+
+- **Frontend:** Next.js 14 (App Router) + React 18 + Tailwind, PWA com Serwist
+- **Monorepo:** pnpm workspace
+- **Produção:** VPS com Coolify
 
 ---
 
-## 📝 Próximos Passos
+## ▶️ Rodando localmente
 
-1. [ ] Definir stack tecnológica
-2. [ ] Criar estrutura de pastas
-3. [ ] Modelar banco de dados
-4. [ ] Desenvolver API básica
-5. [ ] Criar interface do cliente
-6. [ ] Implementar sistema de QR Code
-7. [ ] Desenvolver painéis de garçom/cozinha/bar
-8. [ ] Implementar modo offline
-9. [ ] Testes e validação
+```bash
+pnpm install                                         # na raiz
+pnpm --filter dine-backend run prisma:migrate        # PostgreSQL em localhost:5432
+pnpm --filter dine-backend run dev                   # API em :3001
+pnpm --filter dine-frontend run dev                  # site em :3000
+```
+
+Detalhes e variáveis de ambiente em [docs/development/setup.md](docs/development/setup.md).
+
+---
+
+## 📍 Onde estamos
+
+O fluxo do MVP (QR Code da mesa → cardápio → pedido → cozinha/bar → garçom →
+conta paga na casa) está implementado. Módulos extras (delivery, CRM, cupons,
+pagamento online etc.) estão desligados por feature flag para o lançamento e a
+cobrança da assinatura está em stand-by. Pendências e decisões abertas em
+[docs/ESTADO.md](docs/ESTADO.md).
 
 ---
 

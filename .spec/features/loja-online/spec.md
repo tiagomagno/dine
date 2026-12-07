@@ -1,7 +1,7 @@
 # Spec: Loja online
 
 > feature: loja-online
-> status: rascunho
+> status: implementada (2026-12-06) — ver tasks.md
 
 <!--
   Como ler este arquivo (o formato é verificado por `onp-spec audit`):

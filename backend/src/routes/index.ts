@@ -29,6 +29,7 @@ import automacaoRoutes from './automacao.routes.js';
 import crmRoutes from './crm.routes.js';
 import omnichannelRoutes from './omnichannel.routes.js';
 import featureRoutes from './feature.routes.js';
+import { requireFeature } from '../middlewares/feature.middleware.js';
 import prisma from '../config/database.js';
 import bcrypt from 'bcryptjs';
 
@@ -82,22 +83,34 @@ router.use('/superadmin', superAdminRoutes);
 // Rotas de Assinatura (SaaS)
 router.use('/assinaturas', assinaturaRoutes);
 
-// Rotas do Gateway BYOG
-router.use('/gateways', gatewayRoutes);
+// ---- Módulos opcionais (feature flags globais, ver featureFlag.service.ts) ----
+// Desligados no lançamento (exceto reservas/fila, que ficam em gestor.routes):
+// a rota inteira responde 403 enquanto a feature estiver desativada.
 
-// Modulos Fase 1 (SaaS Evolution)
-router.use('/pagamentos-parciais', pagamentoRoutes);
-router.use('/avaliacoes', avaliacaoRoutes);
-router.use('/cupons', cupomRoutes);
-router.use('/areas-entrega', areaEntregaRoutes);
+// Pagamentos online (gateway BYOG, pagamento pelo app do cliente)
+router.use('/gateways', requireFeature('pagamentos_online'), gatewayRoutes);
+router.use('/pagamentos-parciais', requireFeature('pagamentos_online'), pagamentoRoutes);
+
+// Relacionamento (avaliações, cupons, CRM, automações)
+router.use('/avaliacoes', requireFeature('relacionamento'), avaliacaoRoutes);
+router.use('/cupons', requireFeature('relacionamento'), cupomRoutes);
+router.use('/crm', crmRoutes); // já protegido por requireFeature('relacionamento') internamente
+router.use('/automacoes', requireFeature('relacionamento'), automacaoRoutes);
+
+// Delivery (áreas de entrega, entregadores/corridas, expedição)
+router.use('/areas-entrega', requireFeature('delivery'), areaEntregaRoutes);
+router.use('/delivery', requireFeature('delivery'), entregadorRoutes);
+router.use('/expedicao', expedicaoRoutes); // já protegido por requireFeature('delivery') internamente
+
+// Canais externos (iFood etc.)
+router.use('/omnichannel', requireFeature('omnichannel'), omnichannelRoutes);
+
+// ---- Núcleo (sempre ligado) ----
+// Transações: registro manual de pagamento na casa é núcleo; só o webhook
+// do gateway fica atrás de 'pagamentos_online' (ver transacao.routes.ts)
+router.use('/transacoes', transacaoRoutes);
 router.use('/banners', bannerRoutes);
 router.use('/usuarios', usuarioRoutes);
-router.use('/expedicao', expedicaoRoutes);
-router.use('/transacoes', transacaoRoutes);
-router.use('/delivery', entregadorRoutes);
-router.use('/automacoes', automacaoRoutes);
-router.use('/crm', crmRoutes);
-router.use('/omnichannel', omnichannelRoutes);
 router.use('/features', featureRoutes);
 
 import { logger } from '../utils/logger.js';

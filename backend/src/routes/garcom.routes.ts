@@ -1,13 +1,12 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { requireGarcom } from '../middlewares/role.middleware.js';
-import { requireFeature } from '../middlewares/feature.middleware.js';
 import * as garcomController from '../controllers/garcom.controller.js';
 
 const router = Router();
 
 // Todas as rotas requerem autenticação e role de garçom (ou admin)
-router.use(authMiddleware, requireGarcom, requireFeature('garcom'));
+router.use(authMiddleware, requireGarcom);
 
 /**
  * @route GET /api/garcom/comandas
@@ -22,6 +21,20 @@ router.get('/comandas', garcomController.listarComandas);
  * @access Private (Garçom)
  */
 router.get('/comandas/:id', garcomController.visualizarComanda);
+
+/**
+ * @route GET /api/garcom/entregas
+ * @desc Pedidos prontos aguardando o garçom levar à mesa
+ * @access Private (Garçom)
+ */
+router.get('/entregas', garcomController.listarEntregas);
+
+/**
+ * @route POST /api/garcom/pedidos/:id/entregue
+ * @desc Garçom marca o pedido como entregue na mesa
+ * @access Private (Garçom)
+ */
+router.post('/pedidos/:id/entregue', garcomController.marcarEntregue);
 
 /**
  * @route POST /api/garcom/pedidos/:id/aprovar

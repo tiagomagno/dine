@@ -10,7 +10,7 @@
 Você está corrigindo um bug no sistema Dine.
 
 ## Contexto
-- Backend: Node.js + Express + TypeScript + Prisma + MySQL
+- Backend: Node.js + Express + TypeScript + Prisma 7 + PostgreSQL
 - Frontend: Next.js 14 App Router + TypeScript + Tailwind
 
 ## Descrição do bug

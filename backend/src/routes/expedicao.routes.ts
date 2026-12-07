@@ -6,7 +6,7 @@ import * as expedicaoController from '../controllers/expedicao.controller.js';
 
 const router = Router();
 
-router.use(authMiddleware, requireGestor, requireFeature('producao'));
+router.use(authMiddleware, requireGestor, requireFeature('delivery'));
 
 /** GET /api/expedicao/pedidos — Kanban da expedição */
 router.get('/pedidos', expedicaoController.listarPedidos);

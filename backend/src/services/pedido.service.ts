@@ -2,14 +2,37 @@ import prisma from '../config/database.js';
 import { CriarPedidoDTO } from '../types/dto.js';
 import { NotFoundError, BadRequestError } from '../types/errors.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
-import { getIO } from '../config/socket.js';
+import { getIO, notificarComanda } from '../config/socket.js';
 import { logger } from '../utils/logger.js';
+import { recalcularTotalComanda } from '../utils/comanda-utils.js';
+
+/** Preço cobrado: o promocional, quando existe e é menor que o cheio (o mesmo que a loja mostra). */
+export function precoDeVenda(preco: unknown, precoPromocional: unknown): number {
+    const cheio = Number(preco);
+    const promo = precoPromocional === null || precoPromocional === undefined ? NaN : Number(precoPromocional);
+    return Number.isFinite(promo) && promo > 0 && promo < cheio ? promo : cheio;
+}
 
 export class PedidoService {
     /**
-     * Criar novo pedido
+     * Criar pedido — atalho que devolve o primeiro pedido gerado (compatível
+     * com as rotas antigas). Ver `criarPedidos`: itens de destinos diferentes
+     * viram pedidos separados.
      */
     async criarPedido(data: CriarPedidoDTO) {
+        const pedidos = await this.criarPedidos(data);
+        // Cópia (não Object.assign no próprio pedido): senão pedidosGerados[0]
+        // aponta para o objeto que o contém e o JSON da resposta vira circular
+        return { ...pedidos[0], pedidosGerados: pedidos };
+    }
+
+    /**
+     * Cria o(s) pedido(s) de um envio do cliente/garçom. Itens são agrupados
+     * pelo destino da categoria (BAR, COZINHA, SOBREMESAS): cada grupo vira um
+     * pedido próprio, para cair na tela de produção certa. Antes, o pedido
+     * inteiro ia para o destino do PRIMEIRO item (chope + porção → tudo no bar).
+     */
+    async criarPedidos(data: CriarPedidoDTO) {
         logger.info('Criando novo pedido', { comandaCodigo: data.comandaCodigo });
 
         // Buscar comanda pelo código (enviado pelo frontend)
@@ -21,18 +44,10 @@ export class PedidoService {
             throw new NotFoundError('Comanda não encontrada');
         }
 
-        // Buscar último número de pedido da comanda
-        const ultimoPedido = await prisma.pedido.findFirst({
-            where: { comandaId: comanda.id },
-            orderBy: { numeroPedido: 'desc' },
-        });
-
-        const numeroPedido = ultimoPedido ? ultimoPedido.numeroPedido + 1 : 1;
-
         // Buscar todos os produtos em uma única query (evita N+1)
         const produtoIds = data.itens.map((i) => i.produtoId);
         const produtos = await prisma.produto.findMany({
-            where: { id: { in: produtoIds } },
+            where: { id: { in: produtoIds }, categoria: { estabelecimentoId: comanda.estabelecimentoId } },
             include: { categoria: true },
         });
 
@@ -54,19 +69,20 @@ export class PedidoService {
             adicionais.forEach((a) => adicionaisMap.set(a.id, { preco: Number(a.preco) }));
         }
 
-        let total = 0;
-        let destino: 'BAR' | 'COZINHA' | 'SOBREMESAS' | null = null;
+        type Destino = 'BAR' | 'COZINHA' | 'SOBREMESAS';
+        const grupos = new Map<Destino, { total: number; itens: any[] }>();
 
-        const itensComPreco = data.itens.map((item) => {
+        for (const item of data.itens) {
             const produto = produtos.find((p) => p.id === item.produtoId)!;
-            const precoUnitario = Number(produto.preco);
+            const precoUnitario = precoDeVenda(produto.preco, produto.precoPromocional);
             const precoAdicionais = (item.adicionaisIds ?? []).reduce(
                 (sum, id) => sum + (adicionaisMap.get(id)?.preco ?? 0), 0
             );
             const subtotal = (precoUnitario + precoAdicionais) * item.quantidade;
-            total += subtotal;
-            if (!destino) destino = produto.categoria.destino;
-            return {
+            const destino = produto.categoria.destino as Destino;
+            const grupo = grupos.get(destino) ?? { total: 0, itens: [] };
+            grupo.total += subtotal;
+            grupo.itens.push({
                 produtoId: produto.id,
                 quantidade: item.quantidade,
                 precoUnitario,
@@ -83,35 +99,50 @@ export class PedidoService {
                             })),
                     },
                 } : {}),
-            };
+            });
+            grupos.set(destino, grupo);
+        }
+
+        // Numeração sequencial na comanda; tudo numa transação
+        const pedidos = await prisma.$transaction(async (tx) => {
+            const ultimoPedido = await tx.pedido.findFirst({
+                where: { comandaId: comanda.id },
+                orderBy: { numeroPedido: 'desc' },
+            });
+            let numeroPedido = ultimoPedido ? ultimoPedido.numeroPedido + 1 : 1;
+            const criados = [];
+            for (const [destino, grupo] of grupos) {
+                criados.push(await tx.pedido.create({
+                    data: {
+                        comandaId: comanda.id,
+                        numeroPedido: numeroPedido++,
+                        status: 'recebido',
+                        destino,
+                        total: grupo.total,
+                        observacoes: data.observacoes,
+                        itens: { create: grupo.itens },
+                    },
+                    include: pedidoInclude,
+                }));
+            }
+            return criados;
         });
 
-        // Criar pedido com itens
-        const pedido = await prisma.pedido.create({
-            data: {
-                comandaId: comanda.id,
-                numeroPedido,
-                status: 'recebido',
-                destino,
-                total,
-                observacoes: data.observacoes,
-                itens: {
-                    create: itensComPreco,
-                },
-            },
-            include: pedidoInclude,
-        });
-
-        // Emitir evento WebSocket
+        // Emitir evento WebSocket (um por pedido: cada tela de produção recebe o seu)
         try {
             const io = getIO();
-            io.to(`estabelecimento:${comanda.estabelecimentoId}`).emit('pedido:novo', pedido);
+            for (const pedido of pedidos) {
+                io.to(`estabelecimento:${comanda.estabelecimentoId}`).emit('pedido:novo', pedido);
+            }
         } catch (error) {
             logger.warn('Socket.IO não inicializado, evento não enviado', { comandaId: comanda.id });
         }
 
-        logger.info('Pedido criado com sucesso', { pedidoId: pedido.id, numeroPedido });
-        return pedido;
+        await recalcularTotalComanda(comanda.id);
+        notificarComanda(comanda.id);
+
+        logger.info('Pedido(s) criado(s) com sucesso', { comandaId: comanda.id, pedidos: pedidos.map((p) => p.numeroPedido) });
+        return pedidos;
     }
 
     /**
@@ -142,9 +173,10 @@ export class PedidoService {
      * verdade financeira definitiva mora em Comanda.status/Transacao, nunca aqui.
      */
     static readonly TRANSICOES_VALIDAS: Record<string, string[]> = {
-        recebido:              ['aguardando_pagamento', 'pago', 'confirmado', 'cancelado', 'recusado'],
+        // Consumo local: a área (bar/cozinha) aceita e já inicia o preparo — recebido → em_preparo
+        recebido:              ['aguardando_pagamento', 'pago', 'confirmado', 'em_preparo', 'cancelado', 'recusado'],
         aguardando_pagamento:  ['pago', 'cancelado'],
-        pago:                  ['confirmado', 'cancelado', 'recusado'],
+        pago:                  ['confirmado', 'em_preparo', 'cancelado', 'recusado'],
         confirmado:            ['em_preparo', 'cancelado'],
         em_preparo:            ['pronto',     'cancelado'],
         pronto:                ['saiu_para_entrega', 'entregue', 'cancelado'], // saiu_para_entrega para delivery, entregue para local
@@ -186,6 +218,8 @@ export class PedidoService {
             dataAtualizacao.confirmadoAt = new Date();
         } else if (status === 'em_preparo') {
             dataAtualizacao.emPreparoAt = new Date();
+            // Aceitar direto no KDS também conta como confirmação
+            if (!pedidoAtual.confirmadoAt) dataAtualizacao.confirmadoAt = dataAtualizacao.emPreparoAt;
         } else if (status === 'pronto') {
             dataAtualizacao.prontoAt = new Date();
         } else if (status === 'saiu_para_entrega') {
@@ -225,6 +259,13 @@ export class PedidoService {
         } catch (error) {
             logger.warn('Socket.IO não inicializado, evento não enviado', { pedidoId: id });
         }
+
+        // Pedido saiu da conta: o total da comanda precisa acompanhar
+        if (status === 'cancelado' || status === 'recusado') {
+            await recalcularTotalComanda(pedidoAtual.comandaId);
+        }
+        // Cliente acompanhando a comanda vê o novo status na hora
+        notificarComanda(pedidoAtual.comandaId);
 
         logger.info('Status do pedido atualizado', { pedidoId: id, status });
         return pedido;

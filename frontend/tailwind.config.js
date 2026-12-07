@@ -39,7 +39,23 @@ module.exports = {
 
                 /* ─── Material Design 3 (mantido) ───────────── */
                 "on-primary-fixed":           "#370d00",
-                "primary":                    "#e9463c",
+                // DEFAULT mantém `bg-primary`/`text-primary`; a escala atende
+                // as telas que usam `primary-50…900` (caixa, reservas, fila,
+                // acesso, menu) — sem ela essas classes não geravam CSS e
+                // botões ficavam brancos sobre branco.
+                "primary": {
+                    DEFAULT: "#e9463c",
+                    50:  "#fdf2f2",
+                    100: "#fce4e3",
+                    200: "#fbcdca",
+                    300: "#f7a8a3",
+                    400: "#f0766e",
+                    500: "#e9463c",
+                    600: "#d22f25",
+                    700: "#b52e25",
+                    800: "#93261f",
+                    900: "#7a241e",
+                },
                 "inverse-primary":            "#b52e25",
                 "surface-tint":               "#e9463c",
                 "inverse-surface":            "#e5e2e1",
@@ -93,6 +109,8 @@ module.exports = {
                 body:    ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                 label:   ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                 outfit:  ['Outfit', 'sans-serif'],
+                // Títulos da loja pública (Anton via next/font em app/loja/layout.tsx)
+                loja:    ['var(--font-loja-display, var(--font-loja-anton))', 'Impact', 'sans-serif'],
             },
             fontWeight: {
                 light:    '300',
@@ -108,8 +126,25 @@ module.exports = {
             animation: {
                 'pulse-slow': 'pulse 3s ease-in-out infinite',
                 'fade-in':    'fadeIn 0.4s ease-out both',
+                // Gavetas da loja: sacola/contato (lateral no computador, de baixo no celular)
+                'slide-in-right': 'slideInRight 0.28s cubic-bezier(0.32, 0.72, 0, 1) both',
+                'slide-up':       'slideUp 0.28s cubic-bezier(0.32, 0.72, 0, 1) both',
+                // Retorno de "adicionado" no card/contador (no lugar do aviso no topo)
+                'pop':            'pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both',
             },
             keyframes: {
+                pop: {
+                    '0%':   { transform: 'scale(0.6)' },
+                    '100%': { transform: 'scale(1)' },
+                },
+                slideInRight: {
+                    '0%':   { transform: 'translateX(100%)' },
+                    '100%': { transform: 'translateX(0)' },
+                },
+                slideUp: {
+                    '0%':   { transform: 'translateY(100%)' },
+                    '100%': { transform: 'translateY(0)' },
+                },
                 fadeIn: {
                     '0%':   { opacity: '0', transform: 'translateY(8px)' },
                     '100%': { opacity: '1', transform: 'translateY(0)' },

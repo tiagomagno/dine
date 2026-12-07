@@ -6,6 +6,20 @@ import { logger } from '../utils/logger.js';
 import { gerarSlugUnico, gerarCodigoOperacionalBase } from '../utils/slug.js';
 import { converterHorarioLegadoParaSemana, converterHorarioFeriado } from '../utils/horario.js';
 import { enviarEmailResetSenha } from './email.service.js';
+import { urlImagemOuAtual, corHexOuAtual, percentualOuAtual } from '../utils/url.js';
+import { temaOuAtual, fonteOuAtual, coresAplicacaoOuAtual, modoBannerOuAtual, textoBannerOuAtual, idsProdutosBannerOuAtual } from '../utils/lojaVisual.js';
+
+/** Mantém só os produtos que são do próprio estabelecimento (na ordem pedida). */
+async function produtosDaLoja(ids: string[], estabelecimentoId: string): Promise<string[]> {
+    if (!ids.length) return [];
+    const validos = await prisma.produto.findMany({
+        where: { id: { in: ids }, categoria: { estabelecimentoId } },
+        select: { id: true },
+    });
+    const conjunto = new Set(validos.map((p) => p.id));
+    if (conjunto.size !== ids.length) throw new BadRequestError('Produto do banner não encontrado');
+    return ids;
+}
 
 interface LoginDTO {
     email?: string;
@@ -604,6 +618,19 @@ export class AuthService {
             aceitaConsumoLocal: data.aceitaConsumoLocal ?? atuais.aceitaConsumoLocal ?? true,
             aceitaDelivery: data.aceitaDelivery ?? atuais.aceitaDelivery ?? true,
             corPrimaria: data.corPrimaria ?? atuais.corPrimaria ?? '',
+            // Identidade visual da loja pública ('' remove)
+            logoUrl: urlImagemOuAtual(data.logoUrl, atuais.logoUrl),
+            capaUrl: urlImagemOuAtual(data.capaUrl, atuais.capaUrl),
+            capaPosicaoY: percentualOuAtual(data.capaPosicaoY, atuais.capaPosicaoY),
+            corSecundaria: corHexOuAtual(data.corSecundaria, atuais.corSecundaria),
+            temaLoja: temaOuAtual(data.temaLoja, atuais.temaLoja),
+            fonteTitulos: fonteOuAtual(data.fonteTitulos, atuais.fonteTitulos),
+            coresAplicacao: coresAplicacaoOuAtual(data.coresAplicacao, atuais.coresAplicacao),
+            // Topo da loja: 'texto' (título, apoio e até 2 produtos) ou 'imagem' (banners)
+            bannerModo: modoBannerOuAtual(data.bannerModo, atuais.bannerModo, atuais.textoBanner),
+            bannerTitulo: textoBannerOuAtual(data.bannerTitulo, atuais.bannerTitulo, 80),
+            bannerTexto: textoBannerOuAtual(data.bannerTexto, atuais.bannerTexto, 160),
+            bannerProdutos: await produtosDaLoja(idsProdutosBannerOuAtual(data.bannerProdutos, atuais.bannerProdutos), est.id),
             formasPagamento: data.formasPagamento ?? atuais.formasPagamento ?? ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito'],
         };
 
@@ -620,7 +647,12 @@ export class AuthService {
                 operaLocal: data.aceitaConsumoLocal ?? est.operaLocal,
                 operaHospedado: data.operaHospedado ?? est.operaHospedado,
                 operaDelivery: data.aceitaDelivery ?? est.operaDelivery,
-                endereco: `${data.logradouro || ''}, ${data.numero || ''} - ${data.bairro || ''}`,
+                // Só remonta o endereço quando ele vem no payload — atualizações
+                // parciais (ex.: pausar a loja pelo topo do painel) apagavam o
+                // endereço gravando ", - ".
+                endereco: data.logradouro !== undefined
+                    ? `${data.logradouro || ''}, ${data.numero || ''} - ${data.bairro || ''}`
+                    : est.endereco,
                 configuracoes: novasConfiguracoes,
             },
         });

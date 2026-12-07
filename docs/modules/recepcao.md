@@ -1,5 +1,7 @@
 # Módulo: Recepção
 
+> **Status (2026-12-06):** ✅ **Ligado no lançamento** — flags `reservas` e `fila_espera` (opcionais, ligadas por padrão).
+
 > Fila de Espera + Reservas | 2026-06-30
 
 ---

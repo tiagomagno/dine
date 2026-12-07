@@ -26,6 +26,7 @@ import {
     X,
     ClipboardCheck,
     ChevronRight,
+    SlidersHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { featureForPath, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
@@ -37,25 +38,32 @@ const getMenu = (isDeliveryOnly: boolean) => [
         icon: LayoutDashboard,
     },
     {
+        // Tudo que define a loja pública que o cliente vê pelo QR/link
+        section: 'Minha Loja',
+        // (o preview da loja fica dentro de Configurações > Identidade)
+        items: [
+            { title: 'Cardápio', href: '/admin/produtos', icon: UtensilsCrossed },
+            { title: 'Mesas e QR Code', href: '/admin/mesas', icon: QrCode },
+            { title: 'Configurações', href: '/admin/loja/configuracoes', icon: SlidersHorizontal },
+        ],
+    },
+    {
         section: 'Vendas',
         items: isDeliveryOnly
             ? [
                 { title: 'Pedidos', href: '/admin/pedidos', icon: ClipboardCheck },
-                { title: 'Cardápio Online', href: '/admin/produtos', icon: UtensilsCrossed },
                 { title: 'Entregadores', href: '/admin/entregadores', icon: Truck },
             ]
             : [
                 { title: 'Pedidos', href: '/admin/pedidos', icon: ClipboardCheck },
-                { title: 'Cardápio Online', href: '/admin/produtos', icon: UtensilsCrossed },
-                { title: 'Mesas e QR Code', href: '/admin/mesas', icon: QrCode },
+                // Fila de Espera é uma aba dentro de Reservas
                 { title: 'Reservas', href: '/admin/recepcao/reservas', icon: ClipboardList },
-                { title: 'Fila de Espera', href: '/admin/recepcao/fila', icon: Users },
-                { title: 'Garçom', href: '/garcom', icon: UserCircle },
             ],
     },
     {
         section: 'Produção',
         items: [
+            { title: 'Garçom', href: '/garcom', icon: UserCircle },
             { title: 'Cozinha', href: '/cozinha', icon: ChefHat, badgeKey: 'cozinha' as const },
             { title: 'Bar', href: '/bar', icon: Wine, badgeKey: 'bar' as const },
             { title: 'Sobremesas', href: '/sobremesas', icon: Cake, badgeKey: 'sobremesas' as const },
@@ -79,7 +87,8 @@ const getMenu = (isDeliveryOnly: boolean) => [
             { title: 'Usuários', href: '/admin/usuarios', icon: Users },
             { title: 'Caixa', href: '/caixa', icon: DollarSign },
             { title: 'Pagamentos', href: '/admin/pagamentos', icon: CreditCard },
-            { title: 'Configurações', href: '/admin/configuracoes', icon: Settings },
+            // Dados da conta (responsável, acesso); os da loja ficam em Minha Loja
+            { title: 'Minha conta', href: '/admin/configuracoes', icon: Settings },
         ],
     },
 ];
@@ -101,17 +110,21 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
             }) }
             : block))
         .filter((block) => !('items' in block) || (block.items ?? []).length > 0);
-    const producaoHabilitada = features.producao;
     const [badges, setBadges] = useState<{ cozinha: number; bar: number; sobremesas: number }>({ cozinha: 0, bar: 0, sobremesas: 0 });
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
 
+    // Ativo = o item de caminho mais específico que casa com a URL
+    // (/admin/loja/configuracoes acende "Configurações da loja", não "Visualizar loja")
+    const hrefsMenu = menu.flatMap((b) => ('items' in b ? (b.items ?? []).map((i) => i.href) : []));
+    const hrefAtivo = hrefsMenu
+        .filter((h) => pathname === h || pathname.startsWith(`${h}/`))
+        .sort((a, b) => b.length - a.length)[0];
     const isActive = (href: string) => {
         if (href === '/admin/dashboard') return pathname === href;
-        return pathname.startsWith(href);
+        return href === hrefAtivo;
     };
 
     useEffect(() => {
-        if (!producaoHabilitada) return;
         const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
         const token = localStorage.getItem('token');
         if (!token) return;
@@ -133,7 +146,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
         carregarBadges();
         const poll = setInterval(carregarBadges, 20000);
         return () => clearInterval(poll);
-    }, [producaoHabilitada]);
+    }, []);
 
     const badgeFor = (key?: 'cozinha' | 'bar' | 'sobremesas') => (key ? badges[key] : 0);
 

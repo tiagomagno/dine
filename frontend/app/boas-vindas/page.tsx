@@ -1121,7 +1121,7 @@ export default function BoasVindasPage() {
                     const data = await response.json();
                     setUser(data);
 
-                    const est = data.estabelecimento || {};
+                    const est = data.workspaces?.[0]?.estabelecimento || data.estabelecimento || {};
                     let cfg: any = {};
                     try {
                         cfg = typeof est.configuracoes === 'string' ? JSON.parse(est.configuracoes) : (est.configuracoes || {});
@@ -1245,7 +1245,7 @@ export default function BoasVindasPage() {
     }
 
     return (
-        <div className="bg-gray-50 min-h-screen font-sans flex flex-col">
+        <div className="painel bg-gray-50 min-h-screen font-sans flex flex-col text-gray-900">
 
             {/* Header (Layout Boas-Vindas) */}
             <header className="w-full bg-[#fdfdfd] px-8 py-4 flex items-center justify-between shadow-sm border-b border-gray-100 shrink-0">

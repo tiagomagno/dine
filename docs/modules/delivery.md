@@ -1,5 +1,7 @@
 # Módulo: Delivery
 
+> **Status (2026-12-06):** ⏸️ **Desligado no lançamento** — flag `delivery`; a loja ignora `aceitaDelivery` enquanto a flag estiver desligada (ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md)).
+
 > 2026-06-30
 
 ---

@@ -10,7 +10,7 @@
 Você está implementando uma nova feature no backend do sistema Dine.
 
 ## Contexto do Projeto
-- Stack: Node.js + Express + TypeScript + Prisma (MySQL) + Socket.io
+- Stack: Node.js + Express + TypeScript + Prisma 7 (PostgreSQL) + Socket.io
 - Autenticação: JWT Bearer Token
 - Papéis: superadmin, admin, garcom, cozinha, bar, entregador
 - Banco multi-tenant: toda query filtra por estabelecimentoId

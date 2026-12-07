@@ -32,7 +32,8 @@ export const listarComandas = asyncHandler(async (req: AuthRequest, res: Respons
         include: {
             mesaRelacao: true,
             pedidos: {
-                include: { itens: true },
+                // A tela do garçom mostra "2x Chope" — precisa do nome do produto
+                include: { itens: { include: { produto: { select: { id: true, nome: true } } } } },
             },
         },
         orderBy: { createdAt: 'desc' },
@@ -132,6 +133,12 @@ export const processarPagamento = asyncHandler(async (req: AuthRequest, res: Res
         throw new BadRequestError('Método de pagamento é obrigatório');
     }
 
+    // Só paga comanda da própria loja (antes bastava o id)
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const daLoja = await prisma.comanda.findFirst({ where: { id, estabelecimentoId }, select: { id: true } });
+    if (!daLoja) throw new BadRequestError('Comanda não encontrada');
+
     const comanda = await comandaService.pagarManual(id, { metodoPagamento, userId: req.userId });
 
     logger.info('Pagamento processado pelo garçom', { comandaId: id, metodoPagamento });
@@ -140,6 +147,11 @@ export const processarPagamento = asyncHandler(async (req: AuthRequest, res: Res
 
 export const fecharComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
+
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const daLoja = await prisma.comanda.findFirst({ where: { id, estabelecimentoId }, select: { id: true } });
+    if (!daLoja) throw new BadRequestError('Comanda não encontrada');
 
     const comanda = await comandaService.atualizarStatus(id, 'finalizada');
 
@@ -182,4 +194,55 @@ export const atualizarGrupoMesas = asyncHandler(async (_req: AuthRequest, res: R
 
 export const desfazerGrupoMesas = asyncHandler(async (_req: AuthRequest, res: Response) => {
     res.json({ message: 'Not implemented yet' });
+});
+
+/**
+ * Pedidos prontos para o garçom levar à mesa (consumo no local).
+ * Delivery fica na Expedição. Mais antigos primeiro (quem esperou mais).
+ */
+export const listarEntregas = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+
+    const pedidos = await prisma.pedido.findMany({
+        where: {
+            status: 'pronto',
+            comanda: {
+                estabelecimentoId,
+                status: { in: ['ativa', 'aguardando_pagamento', 'paga'] },
+                tipoComanda: { not: 'delivery' },
+            },
+        },
+        select: {
+            id: true,
+            numeroPedido: true,
+            destino: true,
+            prontoAt: true,
+            createdAt: true,
+            itens: { select: { quantidade: true, observacoes: true, produto: { select: { nome: true } } } },
+            comanda: {
+                select: { id: true, codigo: true, nomeCliente: true, mesa: true, mesaRelacao: { select: { numero: true } } },
+            },
+        },
+        orderBy: [{ prontoAt: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    res.json(pedidos);
+});
+
+/**
+ * Garçom confirma que levou o pedido à mesa (pronto → entregue).
+ * A transição é validada pelo pedidoService.
+ */
+export const marcarEntregue = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const { id } = req.params;
+
+    const pedido = await prisma.pedido.findFirst({ where: { id, comanda: { estabelecimentoId } }, select: { id: true } });
+    if (!pedido) throw new BadRequestError('Pedido não encontrado');
+
+    const atualizado = await pedidoService.atualizarStatus(id, 'entregue', req.userId);
+    logger.info('Pedido entregue pelo garçom', { pedidoId: id, userId: req.userId });
+    res.json(atualizado);
 });

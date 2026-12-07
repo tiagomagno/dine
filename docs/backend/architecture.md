@@ -1,6 +1,6 @@
 # Arquitetura do Backend — Dine
 
-> Fonte: `backend/src/` | Atualizado em: 2026-06-30
+> Fonte: `backend/src/` | Atualizado em: 2026-12-06
 
 ---
 
@@ -17,14 +17,14 @@ Documentar a arquitetura da API do Dine: stack, padrões, estrutura de pastas, f
 | Node.js | 18+ | Runtime |
 | Express | 4.x | Framework HTTP |
 | TypeScript | 5.x | Tipagem estática |
-| Prisma | 5.x | ORM + migrations |
-| MySQL | 8.x | Banco de dados |
+| Prisma | 7.x | ORM + migrations |
+| PostgreSQL | 15+ | Banco de dados (via `@prisma/adapter-pg`) |
 | Socket.io | 4.x | WebSocket / realtime |
 | JWT (jsonwebtoken) | — | Autenticação |
 | Zod | — | Validação de input |
 | bcryptjs | — | Hash de senhas |
 | Multer | — | Upload de arquivos |
-| Stripe SDK | — | Billing SaaS |
+| ~~Stripe SDK~~ | — | Removido em 2026-10 — cobrança em stand-by |
 | Winston/Logger | — | Logging estruturado |
 
 ---
@@ -50,7 +50,7 @@ graph TB
 
     subgraph Data["Dados"]
         Prisma[Prisma ORM]
-        MySQL[(MySQL 8)]
+        PG[(PostgreSQL)]
         Uploads[/uploads<br/>imagens/]
     end
 
@@ -59,9 +59,8 @@ graph TB
     end
 
     subgraph External2["Integrações Externas"]
-        Stripe[Stripe<br/>SaaS Billing]
-        MPA[MercadoPago<br/>BYOG]
-        PGA[Pagar.me<br/>BYOG]
+        MPA[MercadoPago<br/>BYOG · flag pagamentos_online]
+        PGA[Pagar.me<br/>BYOG · flag pagamentos_online]
         QR[QRCode lib]
     end
 
@@ -72,10 +71,9 @@ graph TB
     R --> C
     C --> S
     S --> Prisma
-    Prisma --> MySQL
+    Prisma --> PG
     C --> SIO
     SIO -->|eventos em tempo real| FE
-    S --> Stripe
     S --> MPA
     S --> PGA
     C --> QR
@@ -123,7 +121,7 @@ sequenceDiagram
     participant Controller
     participant Service
     participant Prisma
-    participant MySQL
+    participant PG as PostgreSQL
     participant SocketIO
 
     Client->>Express: HTTP Request
@@ -135,8 +133,8 @@ sequenceDiagram
     validate->>Controller: Dados validados
     Controller->>Service: Chama método de negócio
     Service->>Prisma: Query/Mutation
-    Prisma->>MySQL: SQL
-    MySQL-->>Prisma: Resultado
+    Prisma->>PG: SQL
+    PG-->>Prisma: Resultado
     Prisma-->>Service: Entidade(s)
     Service-->>Controller: Dados processados
     Controller->>SocketIO: Emite evento (se necessário)
@@ -243,11 +241,10 @@ class ForbiddenError extends AppError { statusCode = 403 }
 ## Variáveis de Ambiente
 
 ```env
-DATABASE_URL=mysql://user:pass@host:3306/dine
+DATABASE_URL=postgresql://user:pass@host:5432/dine
 JWT_SECRET=secret-muito-seguro
 CORS_ORIGIN=http://localhost:3000,https://app.dine.com.br
-STRIPE_SECRET_KEY=sk_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...
+FRONTEND_URL=https://seu-dominio
 NODE_ENV=production
 PORT=3001
 ```

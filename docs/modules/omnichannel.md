@@ -1,5 +1,7 @@
 # Módulo: Omnichannel
 
+> **Status (2026-12-06):** ⏸️ **Desligado no lançamento** — flag `omnichannel` (ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md)).
+
 > 2026-06-30
 
 ---

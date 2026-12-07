@@ -2,6 +2,9 @@
 
 API REST com WebSocket para o sistema de comandas digitais.
 
+> Estado atual do projeto e pendências: [docs/ESTADO.md](../docs/ESTADO.md).
+> Guia completo de setup: [docs/development/setup.md](../docs/development/setup.md).
+
 ## 🚀 Tecnologias
 
 - **Node.js** 18+
@@ -215,7 +218,7 @@ npm test
 npm run test:watch
 
 # Ver cobertura
-npm run test:coverage
+npx jest --coverage
 ```
 
 ## 📝 Variáveis de Ambiente
@@ -246,14 +249,12 @@ O servidor registra logs no console em desenvolvimento.
 ### Preparar para produção
 1. Configurar variáveis de ambiente
 2. Executar build: `npm run build`
-3. Executar migrations: `npm run prisma:migrate`
+3. Executar migrations: `npx prisma migrate deploy` (nunca `migrate dev` em produção)
 4. Iniciar: `npm start`
 
-### Plataformas recomendadas
-- **Railway** - https://railway.app
-- **Render** - https://render.com
-- **Heroku** - https://heroku.com
-- **DigitalOcean** - https://digitalocean.com
+### Onde roda hoje
+Produção em VPS com **Coolify** (PostgreSQL no mesmo ambiente). Variáveis
+mínimas: `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, `CORS_ORIGIN`, `PORT`.
 
 ## 📄 Licença
 
