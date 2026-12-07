@@ -2,6 +2,17 @@ import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { comandaService } from '../services/comanda.service.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
+import { NotFoundError, BadRequestError } from '../types/errors.js';
+import prisma from '../config/database.js';
+
+/** Rotas internas da comanda: só a equipe da loja dona da comanda. */
+async function garantirComandaDaLoja(id: string, req: AuthRequest) {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+    const comanda = await prisma.comanda.findFirst({ where: { id, estabelecimentoId }, select: { id: true } });
+    // 404 também para comanda de outra loja: não revela que o id existe
+    if (!comanda) throw new NotFoundError('Comanda não encontrada');
+}
 
 /**
  * Criar nova comanda
@@ -25,6 +36,7 @@ export const buscarComandaPorCodigo = asyncHandler(async (req: AuthRequest, res:
  */
 export const buscarComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
+    await garantirComandaDaLoja(id, req);
     const comanda = await comandaService.buscarPorId(id);
     res.json(comanda);
 });
@@ -33,14 +45,9 @@ export const buscarComanda = asyncHandler(async (req: AuthRequest, res: Response
  * Listar comandas ativas
  */
 export const listarComandasAtivas = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const { estabelecimentoId } = req.query;
-    
-    if (!estabelecimentoId || typeof estabelecimentoId !== 'string') {
-        res.status(400).json({
-            error: 'estabelecimentoId é obrigatório',
-        });
-        return;
-    }
+    // Sempre a loja do token (antes vinha da query e qualquer um listava qualquer loja)
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
 
     const comandas = await comandaService.listarAtivas(estabelecimentoId);
     res.json(comandas);
@@ -52,7 +59,8 @@ export const listarComandasAtivas = asyncHandler(async (req: AuthRequest, res: R
 export const atualizarStatusComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { status } = req.body;
-    
+    await garantirComandaDaLoja(id, req);
+
     const comanda = await comandaService.atualizarStatus(id, status);
     res.json(comanda);
 });
@@ -62,6 +70,7 @@ export const atualizarStatusComanda = asyncHandler(async (req: AuthRequest, res:
  */
 export const listarPedidosComanda = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
+    await garantirComandaDaLoja(id, req);
     const pedidos = await comandaService.listarPedidos(id);
     res.json(pedidos);
 });
