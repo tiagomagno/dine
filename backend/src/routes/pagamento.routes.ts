@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { PagamentoParcialController } from '../controllers/pagamento.controller';
+import { PagamentoParcialController } from '../controllers/pagamento.controller.js';
 
 const router = Router();
 const pagamentoController = new PagamentoParcialController();
