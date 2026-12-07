@@ -68,22 +68,19 @@ export class ClienteService {
 
         const mesa = await prisma.mesa.findFirst({
             where: { id: mesaId, estabelecimentoId, ativo: true },
-            include: { estabelecimento: true },
+            select: { id: true, numero: true, capacidade: true },
         });
 
         if (!mesa) throw new NotFoundError('Mesa não encontrada');
 
-        const comandaAtiva = await prisma.comanda.findFirst({
-            where: { mesaId, status: 'ativa' },
-            include: { pedidos: { include: { itens: true } } },
+        // A mesa é só o ponto de acesso: cada pessoa abre a própria comanda.
+        // Não devolve a comanda de quem já está na mesa (antes vinha inteira,
+        // com o código, e qualquer um que escaneasse pedia nela).
+        const pessoasNaMesa = await prisma.comanda.count({
+            where: { mesaId, estabelecimentoId, status: { in: ['ativa', 'aguardando_pagamento'] } },
         });
 
-        return {
-            mesa,
-            estabelecimento: mesa.estabelecimento,
-            comandaAtiva,
-            temComandaAtiva: !!comandaAtiva,
-        };
+        return { mesa, pessoasNaMesa };
     }
 
     /**
@@ -126,6 +123,24 @@ export class ClienteService {
 
         if (data.tipoComanda === 'mesa' && !data.mesaId) {
             throw new BadRequestError('Mesa é obrigatória para comanda de mesa');
+        }
+        // A mesa precisa ser desta loja e estar ativa (antes bastava o id)
+        if (data.mesaId) {
+            const mesa = await prisma.mesa.findFirst({
+                where: { id: data.mesaId, estabelecimentoId: data.estabelecimentoId, ativo: true },
+                select: { id: true, capacidade: true },
+            });
+            if (!mesa) throw new NotFoundError('Mesa não encontrada');
+
+            // Uma comanda por pessoa, até a capacidade da mesa
+            if (mesa.capacidade > 0) {
+                const abertas = await prisma.comanda.count({
+                    where: { mesaId: mesa.id, status: { in: ['ativa', 'aguardando_pagamento'] } },
+                });
+                if (abertas >= mesa.capacidade) {
+                    throw new BadRequestError('Esta mesa já está com todos os lugares ocupados. Chame o garçom.');
+                }
+            }
         }
 
         return await comandaService.criarComanda({

@@ -85,31 +85,49 @@ const STATUS_LABEL: Record<string, string> = {
 
 const DESTINO_LABEL: Record<string, string> = { BAR: 'Bar', COZINHA: 'Cozinha' };
 
-/** Ordem dos destinos dentro do card da mesa */
+/** Ordem dos destinos nos itens de cada pessoa */
 const ORDEM_DESTINO: Record<string, number> = { BAR: 0, COZINHA: 1, SOBREMESAS: 2 };
 
+interface PessoaNaMesa {
+    chave: string;          // código da comanda
+    nome: string;
+    pedidos: Pedido[];      // todos os pedidos desta pessoa nesta coluna
+}
+interface GrupoMesa {
+    chave: string;
+    titulo: string;
+    pessoas: PessoaNaMesa[];
+}
+
 /**
- * Agrupa os pedidos de uma coluna por mesa (sem mesa: pela comanda). O pedido
- * do cliente é um só, mas o sistema separa por destino (bar/cozinha); aqui ele
- * volta a aparecer junto, com um bloco por destino.
+ * Agrupa por mesa e, dentro da mesa, por pessoa (comanda). A mesa é só o
+ * acesso: cada pessoa tem a sua comanda. O sistema separa o pedido por destino
+ * (bar/cozinha) para a produção; aqui ele volta a ser um bloco só por pessoa.
+ * Sem mesa (balcão/individual), a própria comanda é o grupo.
  */
-function agruparPorMesa(lista: Pedido[]) {
-    const grupos = new Map<string, { chave: string; titulo: string; temMesa: boolean; pedidos: Pedido[] }>();
+function agruparPorMesa(lista: Pedido[]): GrupoMesa[] {
+    const grupos = new Map<string, GrupoMesa>();
     for (const p of lista) {
         const mesa = p.comanda.mesaRelacao?.numero;
-        const chave = mesa ? `mesa:${mesa}` : `comanda:${p.comanda.codigo}`;
-        if (!grupos.has(chave)) {
-            grupos.set(chave, { chave, titulo: mesa ? nomeMesa(mesa) : p.comanda.nomeCliente, temMesa: !!mesa, pedidos: [] });
+        const chaveMesa = mesa ? `mesa:${mesa}` : `comanda:${p.comanda.codigo}`;
+        if (!grupos.has(chaveMesa)) {
+            grupos.set(chaveMesa, { chave: chaveMesa, titulo: mesa ? nomeMesa(mesa) : 'Sem mesa', pessoas: [] });
         }
-        grupos.get(chave)!.pedidos.push(p);
+        const grupo = grupos.get(chaveMesa)!;
+        let pessoa = grupo.pessoas.find(x => x.chave === p.comanda.codigo);
+        if (!pessoa) {
+            pessoa = { chave: p.comanda.codigo, nome: p.comanda.nomeCliente || p.comanda.codigo, pedidos: [] };
+            grupo.pessoas.push(pessoa);
+        }
+        pessoa.pedidos.push(p);
     }
+    const maisAntigo = (pedidos: Pedido[]) => pedidos.map(p => p.createdAt).sort()[0];
     const resultado = Array.from(grupos.values());
     for (const g of resultado) {
-        g.pedidos.sort((a, b) => (ORDEM_DESTINO[a.destino ?? ''] ?? 9) - (ORDEM_DESTINO[b.destino ?? ''] ?? 9) || a.numeroPedido - b.numeroPedido);
+        g.pessoas.sort((a, b) => maisAntigo(a.pedidos).localeCompare(maisAntigo(b.pedidos)));
     }
     // Mesa que espera há mais tempo primeiro
-    const maisAntigo = (g: { pedidos: Pedido[] }) => g.pedidos.map(p => p.createdAt).sort()[0];
-    return resultado.sort((a, b) => maisAntigo(a).localeCompare(maisAntigo(b)));
+    return resultado.sort((a, b) => maisAntigo(a.pessoas.flatMap(x => x.pedidos)).localeCompare(maisAntigo(b.pessoas.flatMap(x => x.pedidos))));
 }
 
 function tempoDecorrido(iso: string): string {
@@ -277,59 +295,63 @@ export default function PedidosAdminPage() {
                                 {grupos.length === 0 ? (
                                     <p className="text-center text-gray-400 py-8 text-sm">Nenhum pedido</p>
                                 ) : grupos.map(grupo => {
+                                    const todos = grupo.pessoas.flatMap(x => x.pedidos);
                                     // Tempo na etapa atual, pelo pedido que espera há mais tempo
-                                    const desde = grupo.pedidos
+                                    const desde = todos
                                         .map(p => p.status === 'pronto' ? (p.prontoAt ?? p.createdAt)
                                             : p.status === 'em_preparo' ? (p.emPreparoAt ?? p.createdAt)
                                             : p.status === 'saiu_para_entrega' ? (p.saiuParaEntregaAt ?? p.createdAt)
                                             : p.createdAt)
                                         .sort()[0];
-                                    const total = grupo.pedidos.reduce((s, p) => s + Number(p.total), 0);
-                                    const clientes = Array.from(new Set(grupo.pedidos.map(p => p.comanda.nomeCliente).filter(Boolean)));
+                                    const total = todos.reduce((s, p) => s + Number(p.total), 0);
                                     return (
                                         <div key={grupo.chave} className="border border-gray-100 rounded-lg bg-gray-50/50 overflow-hidden">
-                                            {/* Cabeçalho: a mesa (o pedido vem por mesa) */}
-                                            <div className="flex items-start justify-between gap-2 px-3 pt-3 pb-2">
-                                                <div className="min-w-0">
-                                                    <p className="font-semibold text-gray-900 text-sm truncate">{grupo.titulo}</p>
-                                                    {grupo.temMesa && clientes.length > 0 && (
-                                                        <p className="text-[11px] text-gray-500 truncate">{clientes.join(', ')}</p>
-                                                    )}
-                                                </div>
+                                            {/* Cabeçalho: a mesa */}
+                                            <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
+                                                <p className="font-semibold text-gray-900 text-sm truncate">{grupo.titulo}</p>
                                                 <span className="flex items-center gap-1 text-[11px] font-bold text-amber-600 tabular-nums shrink-0">
                                                     <Clock className="w-3 h-3" /> {tempoDecorrido(desde)}
                                                 </span>
                                             </div>
-                                            {/* Um bloco por destino (Bar, Cozinha...): clique abre o detalhe daquele pedido */}
+                                            {/* Um bloco por pessoa (comanda): tudo o que ela pediu junto */}
                                             <div className="divide-y divide-gray-100 border-t border-gray-100">
-                                                {grupo.pedidos.map(pedido => (
-                                                    <button
-                                                        key={pedido.id}
-                                                        type="button"
-                                                        onClick={() => setPedidoSelecionado(pedido)}
-                                                        className="w-full text-left px-3 py-2 hover:bg-white transition-colors"
-                                                    >
-                                                        <div className="flex items-center justify-between mb-1">
-                                                            <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                                                                {pedido.destino ? DESTINO_LABEL[pedido.destino] : 'Pedido'}
-                                                                {pedido.comanda.tipoComanda === 'delivery' ? ` · ${pedido.comanda.modalidadeEntrega === 'retirada' ? 'Retirada' : 'Entrega'}` : ''}
-                                                            </span>
-                                                            <span className="text-[11px] text-gray-400 tabular-nums">#{pedido.numeroPedido}</span>
-                                                        </div>
-                                                        {/* Itens por extenso: o garçom confere na hora de levar */}
-                                                        <ul className="space-y-0.5">
-                                                            {pedido.itens.map(item => (
-                                                                <li key={item.id} className="text-[13px] text-gray-800 leading-snug">
-                                                                    <span className="font-semibold tabular-nums">{item.quantidade}x</span> {item.produto.nome}
-                                                                    {item.observacoes && <span className="block text-[11px] text-amber-700">⚠️ {item.observacoes}</span>}
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    </button>
-                                                ))}
+                                                {grupo.pessoas.map(pessoa => {
+                                                    const itens = pessoa.pedidos
+                                                        .slice()
+                                                        .sort((a, b) => (ORDEM_DESTINO[a.destino ?? ''] ?? 9) - (ORDEM_DESTINO[b.destino ?? ''] ?? 9))
+                                                        .flatMap(p => p.itens.map(item => ({ item, destino: p.destino })));
+                                                    const numeros = pessoa.pedidos.map(p => p.numeroPedido).sort((a, b) => a - b).map(n => `#${n}`).join(' ');
+                                                    return (
+                                                        <button
+                                                            key={pessoa.chave}
+                                                            type="button"
+                                                            onClick={() => setPedidoSelecionado(pessoa.pedidos[0])}
+                                                            className="w-full text-left px-3 py-2 hover:bg-white transition-colors"
+                                                        >
+                                                            <div className="flex items-center justify-between mb-1 gap-2">
+                                                                <span className="text-[13px] font-semibold text-gray-900 truncate">{pessoa.nome}</span>
+                                                                <span className="text-[11px] text-gray-400 tabular-nums shrink-0">{numeros}</span>
+                                                            </div>
+                                                            {/* Itens por extenso: o garçom confere na hora de levar */}
+                                                            <ul className="space-y-0.5">
+                                                                {itens.map(({ item, destino }) => (
+                                                                    <li key={item.id} className="text-[13px] text-gray-800 leading-snug flex items-start gap-1.5">
+                                                                        <span className="flex-1">
+                                                                            <span className="font-semibold tabular-nums">{item.quantidade}x</span> {item.produto.nome}
+                                                                            {item.observacoes && <span className="block text-[11px] text-amber-700">⚠️ {item.observacoes}</span>}
+                                                                        </span>
+                                                                        {destino && (
+                                                                            <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 shrink-0 mt-0.5">{DESTINO_LABEL[destino]}</span>
+                                                                        )}
+                                                                    </li>
+                                                                ))}
+                                                            </ul>
+                                                        </button>
+                                                    );
+                                                })}
                                             </div>
                                             <div className="flex items-center justify-between text-xs text-gray-500 px-3 py-2 border-t border-gray-100">
-                                                <span>{grupo.pedidos.length} {grupo.pedidos.length === 1 ? 'pedido' : 'pedidos'}</span>
+                                                <span>{grupo.pessoas.length} {grupo.pessoas.length === 1 ? 'pessoa' : 'pessoas'}</span>
                                                 <span className="font-semibold text-gray-700">R$ {total.toFixed(2)}</span>
                                             </div>
                                         </div>

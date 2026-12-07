@@ -33,6 +33,9 @@ export default function LojaPage() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const slug = params.slug as string;
+    // Comanda desta pessoa neste celular. A mesa é só o acesso: cada pessoa
+    // tem a sua comanda (com nome) e volta nela ao reabrir a loja.
+    const chaveComanda = `loja:${slug}:comanda`;
     const mesaId = searchParams.get('mesa');
     // ?preview=1 → o dono vendo a própria loja de dentro do painel: vai direto
     // ao cardápio, sem abrir comanda, e não envia pedido. Só muda a interface;
@@ -158,12 +161,24 @@ export default function LojaPage() {
                     return;
                 }
 
+                // Retoma a comanda própria salva neste celular (se ainda estiver aberta)
+                const retomarComanda = async () => {
+                    const codigo = localStorage.getItem(chaveComanda);
+                    if (!codigo) return null;
+                    try {
+                        const c = await clienteService.obterComanda(codigo);
+                        if (c && c.estabelecimentoId === est.id && ['ativa', 'aguardando_pagamento'].includes(c.status)) return c;
+                    } catch { /* comanda não existe mais */ }
+                    localStorage.removeItem(chaveComanda);
+                    return null;
+                };
+
                 if (mesaId) {
                     const info = await clienteService.escanearMesa(est.id, mesaId);
                     setMesaInfo(info);
-                    if (info.temComandaAtiva) {
-                        const c = await clienteService.obterComanda(info.comandaAtiva.codigo);
-                        setComanda(c);
+                    const propria = await retomarComanda();
+                    if (propria) {
+                        setComanda(propria);
                         setFase('catalogo');
                     } else {
                         setFase('checkin');
@@ -176,7 +191,13 @@ export default function LojaPage() {
                     setModoDelivery(true);
                     setFase('catalogo');
                 } else {
-                    setFase('checkin');
+                    const propria = await retomarComanda();
+                    if (propria) {
+                        setComanda(propria);
+                        setFase('catalogo');
+                    } else {
+                        setFase('checkin');
+                    }
                 }
             } catch (error) {
                 toast.error('Loja não encontrada');
@@ -185,6 +206,7 @@ export default function LojaPage() {
         };
 
         if (slug) iniciar();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slug, mesaId, modoPreview]);
 
     // ── Carrossel de banners: avança automaticamente a cada 6s ──
@@ -254,10 +276,11 @@ export default function LojaPage() {
                 formaPagamento: mesaId ? 'final' : 'imediato',
             });
             setComanda(novaComanda);
-            toast.success('Bem-vindo!');
+            localStorage.setItem(chaveComanda, novaComanda.codigo);
+            toast.success(`Bem-vindo, ${checkinForm.nome.trim().split(' ')[0]}!`);
             setFase('catalogo');
-        } catch (error) {
-            toast.error('Erro ao iniciar atendimento');
+        } catch (error: any) {
+            toast.error(error?.message || 'Erro ao iniciar atendimento');
         } finally {
             setEnviandoCheckin(false);
         }
@@ -637,7 +660,6 @@ export default function LojaPage() {
 
     // ── Fase: check-in (nome/telefone) para mesa ou pedido individual presencial ──
     if (fase === 'checkin') {
-        const jaTemComandaNaMesa = mesaId && mesaInfo?.temComandaAtiva;
         const corBrand = (estabelecimento?.configuracoes?.corPrimaria as string) || CORES_PADRAO;
         return (
             <div style={{ '--brand': corBrand } as React.CSSProperties} className="relative min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col justify-center py-12 px-6 lg:px-8">
@@ -650,29 +672,25 @@ export default function LojaPage() {
                     </h2>
                     {mesaId && mesaInfo?.mesa && (
                         <p className="mt-2 text-center text-xl text-gray-600 dark:text-neutral-400">
-                            Você está na <span className="font-bold text-gray-900 dark:text-white">Mesa {mesaInfo.mesa.numero}</span>
+                            Você está na <span className="font-bold text-gray-900 dark:text-white">{nomeMesa(mesaInfo.mesa.numero)}</span>
+                        </p>
+                    )}
+                    {mesaId && (
+                        <p className="mt-2 text-center text-sm text-gray-500 dark:text-neutral-400">
+                            Cada pessoa da mesa tem a sua própria comanda. Informe seu nome para o garçom saber de quem é o pedido.
                         </p>
                     )}
                 </div>
 
                 <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
                     <div className="bg-white dark:bg-neutral-900 py-8 px-6 shadow rounded-lg sm:px-10 border border-transparent dark:border-neutral-800">
-                        {jaTemComandaNaMesa ? (
+                        {mesaId && mesaInfo?.mesa?.capacidade > 0 && mesaInfo.pessoasNaMesa >= mesaInfo.mesa.capacidade ? (
+                            // Mesa cheia: uma comanda por pessoa, até a capacidade
                             <div className="text-center">
-                                <div className="bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/30 rounded-lg p-4 mb-6">
-                                    <p className="text-yellow-800 dark:text-yellow-400 font-medium">Já existe uma comanda aberta nesta mesa.</p>
-                                    <p className="text-yellow-600 dark:text-yellow-500 text-sm mt-1">Cliente: {mesaInfo.comandaAtiva?.nomeCliente}</p>
+                                <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-4">
+                                    <p className="text-amber-800 dark:text-amber-400 font-medium">Esta mesa já está com todos os lugares ocupados.</p>
+                                    <p className="text-amber-700 dark:text-amber-500 text-sm mt-1">Chame o garçom para abrir sua comanda.</p>
                                 </div>
-                                <button
-                                    onClick={async () => {
-                                        const c = await clienteService.obterComanda(mesaInfo.comandaAtiva.codigo);
-                                        setComanda(c);
-                                        setFase('catalogo');
-                                    }}
-                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-[var(--brand)] hover:opacity-90"
-                                >
-                                    Ver Cardápio
-                                </button>
                             </div>
                         ) : (
                             <form className="mb-0 space-y-6" onSubmit={submitCheckin}>
