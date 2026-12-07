@@ -1,9 +1,8 @@
-import { Anton } from 'next/font/google';
+import { VARIAVEIS_FONTES } from '@/lib/fontesLoja';
 
-// Fonte condensada dos títulos da vitrine (hero, seções, nomes de produto).
-// Carregada só nas rotas /loja — o painel continua com Plus Jakarta Sans.
-const display = Anton({ weight: '400', subsets: ['latin'], variable: '--font-loja-display', display: 'swap' });
-
+// Declara as fontes de título da loja (a escolhida em Configurações da loja
+// vira --font-loja-display no contêiner da página). O painel continua com
+// Plus Jakarta Sans.
 export default function LojaLayout({ children }: { children: React.ReactNode }) {
-    return <div className={display.variable}>{children}</div>;
+    return <div className={VARIAVEIS_FONTES}>{children}</div>;
 }

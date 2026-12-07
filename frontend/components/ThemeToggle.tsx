@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useTheme } from 'next-themes';
 
-export function ThemeToggle() {
+export function ThemeToggle({ onToggle }: { onToggle?: () => void } = {}) {
     const { resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = React.useState(false);
 
@@ -18,7 +18,7 @@ export function ThemeToggle() {
 
     return (
         <button
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            onClick={() => { setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'); onToggle?.(); }}
             className="flex items-center justify-center w-9 h-9 rounded-full transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400"
             aria-label="Toggle Theme"
         >

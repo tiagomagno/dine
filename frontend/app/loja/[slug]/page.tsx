@@ -4,16 +4,23 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { clienteService } from '@/services/cliente.service';
 import { toast } from 'react-hot-toast';
-import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy, Search, PlayCircle } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy, Search, PlayCircle, LayoutGrid } from 'lucide-react';
 import { ProdutoMidia } from '@/components/loja/ProdutoMidia';
-import { BarraOferta, MenuLoja, HeroLoja, SelosLoja, TituloSecao, CardProduto, Carrossel, RodapeLoja } from '@/components/loja/Vitrine';
+import { BarraOferta, MenuLoja, HeroLoja, SeloNota, TituloSecao, CardProduto, Carrossel, RodapeLoja, PainelContato, PainelComanda, MenuInferior, iconeCategoria } from '@/components/loja/Vitrine';
+import { redesDaLoja } from '@/lib/redesSociais';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { obterStatusHorario, obterHorarios } from '@/lib/horario';
+import { fonteDisplay } from '@/lib/fontesLoja';
+import { corLegivel } from '@/lib/cores';
+import { useTheme } from 'next-themes';
+import { io } from 'socket.io-client';
+import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 const CORES_PADRAO = '#F26B21';
 const TODAS = '__todas__';
+/** Marca que o cliente escolheu o tema na mão (aí o tema padrão da loja não se impõe) */
+const CHAVE_TEMA_CLIENTE = 'dine:loja-tema-escolhido';
 
 /** Remove acentos e caixa para a busca ("pao" encontra "Pão") */
 const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -30,6 +37,7 @@ export default function LojaPage() {
     // ao cardápio, sem abrir comanda, e não envia pedido. Só muda a interface;
     // criar pedido continua exigindo comanda no backend.
     const modoPreview = searchParams.get('preview') === '1';
+    const { setTheme } = useTheme();
 
     const [fase, setFase] = useState<Fase>('carregando');
     const [estabelecimento, setEstabelecimento] = useState<any>(null);
@@ -51,6 +59,53 @@ export default function LojaPage() {
     const [activeCategory, setActiveCategory] = useState<string | null>(TODAS);
     const [busca, setBusca] = useState('');
     const [showCarrinho, setShowCarrinho] = useState(false);
+    const [showContato, setShowContato] = useState(false);
+    const [showComanda, setShowComanda] = useState(false);
+    const [ultimoAdicionado, setUltimoAdicionado] = useState<{ id: string; vez: number } | null>(null);
+    const [noCardapio, setNoCardapio] = useState(false);
+    const [focoBusca, setFocoBusca] = useState(false);
+    // Celular: a busca fica escondida e aparece suspensa ao tocar em "Buscar"
+    const [buscaAberta, setBuscaAberta] = useState(false);
+
+    // Acompanhamento ao vivo da comanda: o servidor avisa (Socket.IO, sala só
+    // desta comanda) quando um pedido muda de status; a tela relê a comanda.
+    // Reserva: relê a cada 30s e ao voltar para a tela (celular desbloqueado).
+    const codigoComanda: string | undefined = comanda?.codigo;
+    useEffect(() => {
+        if (!codigoComanda || modoPreview) return;
+        let ativo = true;
+        const reler = async () => {
+            try {
+                const atual = await clienteService.obterComanda(codigoComanda);
+                if (ativo) setComanda(atual);
+            } catch { /* mantém o que já tinha */ }
+        };
+        const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
+        const entrar = () => socket.emit('join:comanda', codigoComanda);
+        socket.on('connect', entrar);
+        socket.on('comanda:atualizada', reler);
+        const intervalo = setInterval(reler, 30000);
+        const aoVoltar = () => { if (document.visibilityState === 'visible') reler(); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            ativo = false;
+            socket.disconnect();
+            clearInterval(intervalo);
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
+    }, [codigoComanda, modoPreview]);
+
+    // Menu inferior: "Início" no topo, "Cardápio" depois de rolar até ele
+    useEffect(() => {
+        const aoRolar = () => {
+            const alvo = document.getElementById('cardapio');
+            setNoCardapio(!!alvo && alvo.getBoundingClientRect().top <= 140);
+        };
+        window.addEventListener('scroll', aoRolar, { passive: true });
+        aoRolar();
+        return () => window.removeEventListener('scroll', aoRolar);
+    }, [fase]);
+    const [carregandoComanda, setCarregandoComanda] = useState(false);
     const [sending, setSending] = useState(false);
     const [pedidoMinimo, setPedidoMinimo] = useState<number | null>(null);
 
@@ -86,6 +141,13 @@ export default function LojaPage() {
                 ]);
                 setEstabelecimento(est);
                 setFeatures(flags);
+
+                // Tema padrão da loja — vale enquanto o cliente não escolher outro
+                // pelo botão sol/lua (no preview do dono, sempre o da loja)
+                const cfgLoja = (est.configuracoes && typeof est.configuracoes === 'object') ? est.configuracoes as Record<string, unknown> : {};
+                if (modoPreview || !localStorage.getItem(CHAVE_TEMA_CLIENTE)) {
+                    setTheme(cfgLoja.temaLoja === 'claro' ? 'light' : 'dark');
+                }
 
                 clienteService.listarBanners(slug).then(setBanners).catch(() => setBanners([]));
                 clienteService.destaquesLoja(slug).then(setDestaques).catch(() => {});
@@ -219,7 +281,8 @@ export default function LojaPage() {
             }
             return [...prev, { produtoId: produto.id, produto, quantidade, adicionaisIds, adicionaisLabels, adicionaisTotal, ingredientesRemovidos, observacoes }];
         });
-        toast.success(`Adicionado: ${quantidade > 1 ? `${quantidade}x ` : ''}${produto.nome}`, { duration: 1500, icon: '🛒' });
+        // Sem aviso no topo: o retorno é a animação no card e no contador da sacola
+        setUltimoAdicionado({ id: produto.id, vez: Date.now() });
     };
 
     const abrirModalAdicionais = (produto: any) => {
@@ -323,6 +386,14 @@ export default function LojaPage() {
         }
 
         setSending(true);
+        const pedidosAntes = comanda?.pedidos?.length ?? 0;
+        const concluirEnvio = async () => {
+            toast.success('Pedido enviado! 👨‍🍳');
+            setCarrinho([]);
+            setShowCarrinho(false);
+            const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
+            setComanda(comandaAtualizada);
+        };
         try {
             await clienteService.criarPedido({
                 comandaId: comanda.id,
@@ -335,14 +406,20 @@ export default function LojaPage() {
                 })),
                 cupomCodigo: cupomAplicado?.codigo,
             });
-            toast.success('Pedido enviado para a cozinha! 👨‍🍳');
-            setCarrinho([]);
-            setShowCarrinho(false);
-
-            const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
-            setComanda(comandaAtualizada);
+            await concluirEnvio();
         } catch (error) {
-            toast.error('Erro ao enviar pedido');
+            // A resposta pode falhar depois de o pedido já ter sido gravado
+            // (rede instável, erro ao montar a resposta). Antes de deixar os
+            // itens na sacola — e o cliente reenviar em duplicidade —, confere
+            // se a comanda ganhou pedidos novos.
+            try {
+                const conferida = await clienteService.obterComanda(comanda.codigo);
+                if ((conferida?.pedidos?.length ?? 0) > pedidosAntes) {
+                    await concluirEnvio();
+                    return;
+                }
+            } catch { /* sem como conferir: trata como erro */ }
+            toast.error('Não foi possível enviar o pedido. Tente de novo.');
         } finally {
             setSending(false);
         }
@@ -430,6 +507,25 @@ export default function LojaPage() {
         ? estabelecimento.configuracoes as Record<string, unknown>
         : {};
     const corPrimaria = (cfg.corPrimaria as string) || CORES_PADRAO;
+    // Marca de duas cores: a secundária complementa (sem ela, repete a principal)
+    const corSecundaria = (cfg.corSecundaria as string) || corPrimaria;
+    // Onde cada cor aparece (Configurações da loja > Identidade)
+    const aplicacao = (cfg.coresAplicacao && typeof cfg.coresAplicacao === 'object' ? cfg.coresAplicacao : {}) as Record<string, string>;
+    const corDe = (elemento: string) => (aplicacao[elemento] === 'secundaria' ? corSecundaria : corPrimaria);
+    const variaveisLoja = {
+        '--brand': corPrimaria,
+        '--brand-2': corSecundaria,
+        '--cor-botao': corDe('botoes'),
+        '--cor-etiqueta': corDe('etiquetas'),
+        '--cor-titulo': corDe('tituloBanner'),
+        '--cor-categoria': corDe('categoriaAtiva'),
+        '--font-loja-display': fonteDisplay(cfg.fonteTitulos),
+        // Textos de destaque sempre legíveis: principal ou secundária, a que
+        // tiver contraste com o fundo (escuro/claro); senão branco/preto
+        '--destaque-escuro': corLegivel([corPrimaria, corSecundaria], '#0e0e0e'),
+        '--destaque-claro': corLegivel([corPrimaria, corSecundaria], '#f9fafb'),
+        '--titulo-hero': corLegivel([corDe('tituloBanner'), corPrimaria, corSecundaria], '#0b0b0b'),
+    } as React.CSSProperties;
     const statusHorario = obterStatusHorario(cfg);
     const nomeLoja = (cfg.nomeFantasia as string) || estabelecimento?.nome || '';
     const logoUrl = (cfg.logoUrl as string) || '';
@@ -448,6 +544,59 @@ export default function LojaPage() {
     const subtituloHero = modoDelivery
         ? 'Escolha seus favoritos e receba onde estiver.'
         : 'Escolha, peça pelo celular e acompanhe tudo por aqui.';
+    const campoBusca = (
+        <div className="relative w-full">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            {/* type="text" + autoComplete off: sem sugestões do navegador por cima da loja */}
+            <input
+                type="text"
+                inputMode="search"
+                enterKeyHint="search"
+                data-busca-loja
+                onFocus={() => setFocoBusca(true)}
+                onBlur={(e) => { setFocoBusca(false); if (!e.currentTarget.value) setBuscaAberta(false); }}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={busca}
+                onChange={e => { setBusca(e.target.value); window.scrollTo({ top: 0 }); }}
+                placeholder="Buscar no cardápio..."
+                aria-label="Buscar no cardápio"
+                className="w-full pl-10 pr-20 py-2.5 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)]"
+            />
+            {busca && (
+                <button
+                    type="button"
+                    onClick={() => { setBusca(''); setBuscaAberta(false); }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold underline underline-offset-2 text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]"
+                >
+                    Limpar
+                </button>
+            )}
+        </div>
+    );
+    const focarBusca = () => {
+        setBuscaAberta(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // espera a barra suspensa aparecer para focar (abre o teclado)
+        requestAnimationFrame(() => {
+            const campo = [...document.querySelectorAll<HTMLInputElement>('[data-busca-loja]')].find(el => el.offsetParent !== null);
+            campo?.focus();
+        });
+    };
+    const fecharBuscaCelular = () => { setBusca(''); setBuscaAberta(false); };
+    const mostrarBuscaCelular = buscaAberta || !!busca;
+    const abaMenu = showCarrinho ? 'sacola' : showComanda ? 'comanda' : (focoBusca || busca) ? 'buscar' : noCardapio ? 'cardapio' : 'inicio';
+
+    // "Minha comanda": relê a comanda (status mudam na cozinha/bar) ao abrir
+    const abrirComanda = async () => {
+        setShowComanda(true);
+        if (!comanda?.codigo) return;
+        setCarregandoComanda(true);
+        try { setComanda(await clienteService.obterComanda(comanda.codigo)); }
+        catch { /* mantém o que já tinha */ }
+        finally { setCarregandoComanda(false); }
+    };
     const qtdNoCarrinho = (produtoId: string) => carrinho.filter(i => i.produtoId === produtoId).reduce((a, i) => a + i.quantidade, 0);
 
     // "Mais pedidos" vem das vendas; sem vendas ainda, mostra os marcados como destaque
@@ -490,7 +639,7 @@ export default function LojaPage() {
         const jaTemComandaNaMesa = mesaId && mesaInfo?.temComandaAtiva;
         const corBrand = (estabelecimento?.configuracoes?.corPrimaria as string) || CORES_PADRAO;
         return (
-            <div style={{ '--brand': corBrand } as React.CSSProperties} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col justify-center py-12 px-6 lg:px-8">
+            <div style={{ '--brand': corBrand } as React.CSSProperties} className="relative min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col justify-center py-12 px-6 lg:px-8">
                 <div className="sm:mx-auto sm:w-full sm:max-w-md">
                     <div className="mx-auto h-20 w-20 rounded-full flex items-center justify-center mb-6 bg-[var(--brand)]/10">
                         <QrCode className="h-10 w-10 text-[var(--brand)]" />
@@ -574,10 +723,9 @@ export default function LojaPage() {
                     </div>
                 </div>
 
-                <div className="fixed bottom-20 right-4 z-30">
-                    <ThemeToggle />
+                <div className="absolute top-4 right-4">
+                    <ThemeToggle onToggle={() => localStorage.setItem(CHAVE_TEMA_CLIENTE, '1')} />
                 </div>
-                <WhatsAppButton telefone={estabelecimento?.telefone} />
             </div>
         );
     }
@@ -588,7 +736,7 @@ export default function LojaPage() {
     }
 
     return (
-        <div style={{ '--brand': corPrimaria } as React.CSSProperties} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] pb-24 lg:pb-0">
+        <div style={variaveisLoja} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] pb-20 md:pb-0">
             {modoPreview && (
                 <div className="bg-amber-100 text-amber-900 text-xs font-semibold text-center px-4 py-2">
                     Modo visualização — é assim que o cliente vê sua loja. Pedidos não são enviados.
@@ -607,56 +755,70 @@ export default function LojaPage() {
                 totalSacola={cartTotal}
                 onAbrirSacola={() => setShowCarrinho(true)}
                 comandaPedidos={comanda?.pedidos?.length}
-                onAbrirComanda={comanda ? () => setShowCarrinho(true) : undefined}
+                onAbrirComanda={comanda ? abrirComanda : undefined}
+                onAbrirContato={() => setShowContato(true)}
+                linhaCelular={mostrarBuscaCelular ? campoBusca : undefined}
+                botaoTema={<ThemeToggle onToggle={() => localStorage.setItem(CHAVE_TEMA_CLIENTE, '1')} />}
             />
 
-            <HeroLoja
+            {!termoBusca && <HeroLoja
+                modo={cfg.bannerModo === 'imagem' || (cfg.bannerModo === undefined && cfg.textoBanner === false) ? 'imagem' : 'texto'}
                 banners={banners}
                 ativo={bannerAtivo}
                 onSelecionar={setBannerAtivo}
-                nomeLoja={nomeLoja}
+                titulo={(cfg.bannerTitulo as string) || nomeLoja}
+                subtitulo={(cfg.bannerTexto as string) || subtituloHero}
                 capaUrl={capaUrl}
+                capaPosicaoY={typeof cfg.capaPosicaoY === 'number' ? cfg.capaPosicaoY : 50}
                 chamada={chamadaHero}
-                subtitulo={subtituloHero}
-                mostrarCupom={features.relacionamento}
-                onCopiarCupom={copiarCupom}
-                selos={
-                    <SelosLoja
-                        avaliacao={destaques.avaliacao}
-                        aberto={statusHorario.aberto}
-                        textoStatus={statusHorario.texto}
-                        tempoMedio={cfg.tempoMedioEntrega ? String(cfg.tempoMedioEntrega) : undefined}
-                    />
-                }
-            />
+                selos={destaques.avaliacao ? <SeloNota avaliacao={destaques.avaliacao} /> : undefined}
+                produtosDestaque={(Array.isArray(cfg.bannerProdutos) ? cfg.bannerProdutos as string[] : []).map(id => porId.get(id)).filter(Boolean)}
+                produtoPorId={(id) => porId.get(id)}
+                onAbrirProduto={abrirModalAdicionais}
+                onAdicionarProduto={adicionarRapido}
+            />}
 
-            {/* ── Categorias + busca (fixo abaixo do menu) ── */}
-            <div id="cardapio" className="sticky top-16 z-20 scroll-mt-16 bg-gray-50/95 dark:bg-[#0e0e0e]/95 backdrop-blur border-b border-gray-200 dark:border-white/10">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center gap-3">
-                    <div className="flex overflow-x-auto gap-2 scrollbar-hide md:flex-1 -mx-4 px-4 md:mx-0 md:px-0">
+            {/* ── Categorias (fixo abaixo do menu): ícones no celular, pílulas + busca no computador ── */}
+            <div id="cardapio" className={`sticky ${mostrarBuscaCelular ? 'top-[120px] scroll-mt-[120px]' : 'top-16 scroll-mt-16'} md:top-16 md:scroll-mt-16 z-20 bg-gray-50/95 dark:bg-[#0e0e0e]/95 backdrop-blur border-b border-gray-200 dark:border-white/10`}>
+                <div className={`md:hidden flex overflow-x-auto scrollbar-hide gap-2 px-3 py-3 ${termoBusca ? 'hidden' : ''}`}>
+                    {[{ id: TODAS, nome: 'Todos' }, ...cardapio].map(cat => {
+                        const Icone = cat.id === TODAS ? LayoutGrid : iconeCategoria(cat.nome);
+                        const ativa = activeCategory === cat.id;
+                        return (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveCategory(cat.id)}
+                                aria-pressed={ativa}
+                                className="w-[76px] shrink-0 flex flex-col items-center gap-1.5 py-1"
+                            >
+                                <span className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors ${ativa
+                                    ? 'bg-[var(--cor-categoria)] text-white shadow-md'
+                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10'}`}>
+                                    <Icone className="w-6 h-6" />
+                                </span>
+                                <span className={`text-[11px] leading-tight text-center line-clamp-2 ${ativa ? 'font-bold text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]' : 'font-medium text-gray-600 dark:text-neutral-400'}`}>
+                                    {cat.nome}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+                <div className="hidden md:flex max-w-7xl mx-auto px-6 py-3 items-center gap-3">
+                    <div className="flex overflow-x-auto gap-2 scrollbar-hide flex-1">
                         {[{ id: TODAS, nome: 'Todos' }, ...cardapio].map(cat => (
                             <button
                                 key={cat.id}
                                 onClick={() => setActiveCategory(cat.id)}
                                 className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-semibold transition-colors ${activeCategory === cat.id
-                                    ? 'bg-[var(--brand)] text-white shadow-md'
-                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10 hover:border-[var(--brand)]'
+                                    ? 'bg-[var(--cor-categoria)] text-white shadow-md'
+                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10 hover:border-[var(--cor-categoria)]'
                                     }`}
                             >
                                 {cat.nome}
                             </button>
                         ))}
                     </div>
-                    <div className="relative md:w-72 shrink-0">
-                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            type="search"
-                            value={busca}
-                            onChange={e => setBusca(e.target.value)}
-                            placeholder="Buscar no cardápio..."
-                            className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)]"
-                        />
-                    </div>
+                    <div className="w-72 shrink-0">{campoBusca}</div>
                 </div>
             </div>
 
@@ -669,11 +831,12 @@ export default function LojaPage() {
                             {vitrineDestaque.produtos.map((prod: any, i: number) => (
                                 <CardProduto
                                     key={prod.id}
-                                    className="w-[72%] sm:w-64 lg:w-72 shrink-0 snap-start"
+                                    className="w-[calc((100%-0.75rem)/2)] sm:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)] shrink-0 snap-start"
                                     produto={prod}
                                     categoriaNome={prod.__categoriaNome}
                                     etiqueta={vitrineDestaque.porVendas && i < 3 ? 'Mais pedido' : undefined}
                                     quantidade={qtdNoCarrinho(prod.id)}
+                                    acabouDeAdicionar={ultimoAdicionado?.id === prod.id ? ultimoAdicionado?.vez : undefined}
                                     onAbrir={() => abrirModalAdicionais(prod)}
                                     onAdicionar={() => adicionarRapido(prod)}
                                 />
@@ -698,12 +861,13 @@ export default function LojaPage() {
                             titulo={cat.nome}
                             lateral={<span className="text-xs text-gray-400 dark:text-neutral-500 shrink-0">{cat.produtos.length} {cat.produtos.length === 1 ? 'item' : 'itens'}</span>}
                         />
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5" /* 2 por linha no celular, igual ao carrossel */>
                             {cat.produtos.map((prod: any) => (
                                 <CardProduto
                                     key={prod.id}
                                     produto={prod}
                                     quantidade={qtdNoCarrinho(prod.id)}
+                                    acabouDeAdicionar={ultimoAdicionado?.id === prod.id ? ultimoAdicionado?.vez : undefined}
                                     onAbrir={() => abrirModalAdicionais(prod)}
                                     onAdicionar={() => adicionarRapido(prod)}
                                 />
@@ -713,35 +877,51 @@ export default function LojaPage() {
                 ))}
             </main>
 
-            <RodapeLoja
+            <MenuInferior
+                ativo={abaMenu}
+                onInicio={() => { fecharBuscaCelular(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onCardapio={() => { fecharBuscaCelular(); document.getElementById('cardapio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                onBuscar={focarBusca}
+                onSacola={() => setShowCarrinho(true)}
+                onComanda={abrirComanda}
+                itensSacola={cartCount}
+                pedidosComanda={comanda?.pedidos?.length ?? 0}
+                temComanda={!!comanda}
+            />
+
+            <PainelComanda
+                aberto={showComanda}
+                onFechar={() => setShowComanda(false)}
+                comanda={comanda}
+                carregando={carregandoComanda}
+                onDividirConta={features.pagamentos_online ? () => { setShowComanda(false); setShowPaymentModal(true); } : undefined}
+            />
+
+            <PainelContato
+                aberto={showContato}
+                onFechar={() => setShowContato(false)}
                 nomeLoja={nomeLoja}
                 endereco={enderecoLoja}
                 telefone={estabelecimento?.telefone}
                 horarios={obterHorarios(cfg)}
+                textoStatus={statusHorario.texto}
+                statusAberto={statusHorario.aberto}
+                redes={redesDaLoja(cfg)}
             />
 
-            {/* Bottom Floating Cart (mobile) */}
-            {carrinho.length > 0 && !showCarrinho && (
-                <div className="fixed bottom-4 left-4 right-20 z-30 lg:hidden" /* right-20: livre p/ o botão do WhatsApp */>
-                    <button
-                        onClick={() => setShowCarrinho(true)}
-                        className="w-full bg-[var(--brand)] text-white p-4 rounded-xl shadow-lg flex justify-between items-center"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="bg-black/20 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">
-                                {cartCount}
-                            </div>
-                            <span className="font-semibold">Ver sacola</span>
-                        </div>
-                        <span className="font-bold text-lg">{formatBRL(cartTotal)}</span>
-                    </button>
-                </div>
-            )}
+            {/* rodapé (contato/horários) só na vitrine completa — não na busca nem com uma categoria escolhida */}
+            {!termoBusca && activeCategory === TODAS && <RodapeLoja
+                nomeLoja={nomeLoja}
+                endereco={enderecoLoja}
+                telefone={estabelecimento?.telefone}
+                horarios={obterHorarios(cfg)}
+                redes={redesDaLoja(cfg)}
+            />}
 
             {/* Sacola: gaveta de baixo no celular, painel lateral no computador */}
             {showCarrinho && (
                 <div className="fixed inset-0 z-40 bg-gray-900/60 flex flex-col justify-end lg:flex-row lg:justify-end" onClick={() => setShowCarrinho(false)}>
-                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl lg:rounded-none max-h-[90vh] lg:max-h-none lg:h-full lg:w-[420px] flex flex-col shadow-xl animate-slide-up" onClick={e => e.stopPropagation()}>
+                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl lg:rounded-none max-h-[90vh] lg:max-h-none lg:h-full lg:w-[420px] flex flex-col shadow-xl animate-slide-up lg:animate-slide-in-right" onClick={e => e.stopPropagation()}>
                         <div className="p-4 border-b border-gray-100 dark:border-neutral-800 flex justify-between items-center">
                             <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                                 <ShoppingCart className="w-5 h-5 text-[var(--brand)]" />
@@ -802,11 +982,11 @@ export default function LojaPage() {
                         <div className="overflow-y-auto p-5 md:p-7 flex-1 space-y-5">
                             <div>
                                 {produtoModal.categoria?.nome && (
-                                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[var(--brand)] mb-1">{produtoModal.categoria.nome}</span>
+                                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)] mb-1">{produtoModal.categoria.nome}</span>
                                 )}
                                 <h2 className="font-loja uppercase text-3xl sm:text-4xl leading-none text-gray-900 dark:text-white pr-10">{produtoModal.nome}</h2>
                                 <div className="flex items-baseline gap-2 mt-1">
-                                    <span className="text-xl font-black text-[var(--brand)]">{formatBRL(Number(produtoModal.precoPromocional || produtoModal.preco))}</span>
+                                    <span className="text-xl font-black text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]">{formatBRL(Number(produtoModal.precoPromocional || produtoModal.preco))}</span>
                                     {produtoModal.precoPromocional && (
                                         <span className="text-sm text-gray-400 line-through">{formatBRL(Number(produtoModal.preco))}</span>
                                     )}
@@ -913,7 +1093,7 @@ export default function LojaPage() {
                                         </div>
                                         <button
                                             onClick={confirmarAdicionais}
-                                            className="flex-1 h-12 bg-[var(--brand)] text-white px-4 rounded-xl font-bold hover:opacity-90 transition active:scale-95 flex items-center justify-between gap-2"
+                                            className="flex-1 h-12 bg-[var(--cor-botao)] text-white px-4 rounded-xl font-bold hover:opacity-90 transition active:scale-95 flex items-center justify-between gap-2"
                                         >
                                             <span>Adicionar</span>
                                             <span>{formatBRL((precoBase + totalAdic) * quantidadeModal)}</span>
@@ -1032,10 +1212,6 @@ export default function LojaPage() {
                 </div>
             )}
 
-            <div className="fixed bottom-20 right-4 z-30">
-                <ThemeToggle />
-            </div>
-            <WhatsAppButton telefone={estabelecimento?.telefone} />
         </div>
     );
 }
@@ -1048,7 +1224,7 @@ function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeIte
     return (
         <>
             {carrinho.length === 0 ? (
-                <div className="text-center py-10 text-gray-400 dark:text-neutral-500">Seu carrinho está vazio</div>
+                <div className="text-center py-10 text-gray-400 dark:text-neutral-500">Sua sacola está vazia</div>
             ) : (
                 carrinho.map((item, idx) => (
                     <div key={`${item.produtoId}-${idx}`} className="flex justify-between items-center">
@@ -1092,30 +1268,6 @@ function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeIte
                 ))
             )}
 
-            {/* Histórico / total da comanda (mesa/individual) */}
-            {comanda && comanda.pedidos?.length > 0 && (
-                <div className="mt-8 pt-6 border-t border-gray-100 dark:border-neutral-800">
-                    <h3 className="text-sm font-bold text-gray-500 dark:text-neutral-400 uppercase mb-3 text-xs">Total Consumido</h3>
-                    <div className="flex justify-between items-center mb-4">
-                        <span className="font-medium text-gray-900 dark:text-white">Total da Comanda</span>
-                        <span className="font-bold text-xl text-green-600 dark:text-green-400">
-                            {formatBRL(Number(comanda.totalAcumulado))}
-                        </span>
-                    </div>
-                    {onDividirConta ? (
-                        <button
-                            onClick={onDividirConta}
-                            className="w-full bg-[var(--brand)]/10 text-[var(--brand)] py-3 rounded-xl font-bold mb-2 hover:bg-[var(--brand)]/20 transition-colors"
-                        >
-                            Dividir e Pagar Conta
-                        </button>
-                    ) : (
-                        <p className="text-sm text-gray-500 dark:text-neutral-400 text-center">
-                            O pagamento é feito no estabelecimento. Para fechar a conta, chame o garçom.
-                        </p>
-                    )}
-                </div>
-            )}
         </>
     );
 }
@@ -1194,7 +1346,7 @@ function CartFooter({
             <button
                 onClick={enviarPedido}
                 disabled={sending || carrinho.length === 0 || abaixoDoMinimo}
-                className="w-full bg-[var(--brand)] text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-transform active:scale-95"
+                className="w-full bg-[var(--cor-botao)] text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-transform active:scale-95"
             >
                 {sending ? (
                     <>Enviando... <Loader2 className="animate-spin" /></>

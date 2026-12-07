@@ -45,6 +45,15 @@
     .text-balance {
         text-wrap: balance;
     }
+
+    /* Rolagem horizontal sem barra visível (categorias e carrosséis da loja) */
+    .scrollbar-hide {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    .scrollbar-hide::-webkit-scrollbar {
+        display: none;
+    }
 }
 
 @layer components {
