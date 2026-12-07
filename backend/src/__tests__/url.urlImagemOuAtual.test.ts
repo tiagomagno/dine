@@ -22,3 +22,34 @@ describe('urlImagemOuAtual', () => {
         expect(() => urlImagemOuAtual(123, '')).toThrow();
     });
 });
+
+import { corHexOuAtual, percentualOuAtual } from '../utils/url.js';
+
+describe('corHexOuAtual', () => {
+    it('mantém, remove e normaliza', () => {
+        expect(corHexOuAtual(undefined, '#123456')).toBe('#123456');
+        expect(corHexOuAtual('', '#123456')).toBe('');
+        expect(corHexOuAtual('#ABCDEF', '')).toBe('#abcdef');
+        expect(corHexOuAtual('#fff', '')).toBe('#fff');
+    });
+    it('recusa o que não é hexadecimal', () => {
+        expect(() => corHexOuAtual('red', '')).toThrow();
+        expect(() => corHexOuAtual('#12345g', '')).toThrow();
+        expect(() => corHexOuAtual('url(x)', '')).toThrow();
+    });
+});
+
+describe('percentualOuAtual', () => {
+    it('mantém o atual ou o padrão quando não vem', () => {
+        expect(percentualOuAtual(undefined, 30)).toBe(30);
+        expect(percentualOuAtual(undefined, undefined)).toBe(50);
+    });
+    it('limita entre 0 e 100 e arredonda', () => {
+        expect(percentualOuAtual(150, 50)).toBe(100);
+        expect(percentualOuAtual(-5, 50)).toBe(0);
+        expect(percentualOuAtual('33.6', 50)).toBe(34);
+    });
+    it('recusa texto', () => {
+        expect(() => percentualOuAtual('abc', 50)).toThrow();
+    });
+});

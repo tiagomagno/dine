@@ -6,7 +6,20 @@ import { logger } from '../utils/logger.js';
 import { gerarSlugUnico, gerarCodigoOperacionalBase } from '../utils/slug.js';
 import { converterHorarioLegadoParaSemana, converterHorarioFeriado } from '../utils/horario.js';
 import { enviarEmailResetSenha } from './email.service.js';
-import { urlImagemOuAtual } from '../utils/url.js';
+import { urlImagemOuAtual, corHexOuAtual, percentualOuAtual } from '../utils/url.js';
+import { temaOuAtual, fonteOuAtual, coresAplicacaoOuAtual, modoBannerOuAtual, textoBannerOuAtual, idsProdutosBannerOuAtual } from '../utils/lojaVisual.js';
+
+/** Mantém só os produtos que são do próprio estabelecimento (na ordem pedida). */
+async function produtosDaLoja(ids: string[], estabelecimentoId: string): Promise<string[]> {
+    if (!ids.length) return [];
+    const validos = await prisma.produto.findMany({
+        where: { id: { in: ids }, categoria: { estabelecimentoId } },
+        select: { id: true },
+    });
+    const conjunto = new Set(validos.map((p) => p.id));
+    if (conjunto.size !== ids.length) throw new BadRequestError('Produto do banner não encontrado');
+    return ids;
+}
 
 interface LoginDTO {
     email?: string;
@@ -608,6 +621,16 @@ export class AuthService {
             // Identidade visual da loja pública ('' remove)
             logoUrl: urlImagemOuAtual(data.logoUrl, atuais.logoUrl),
             capaUrl: urlImagemOuAtual(data.capaUrl, atuais.capaUrl),
+            capaPosicaoY: percentualOuAtual(data.capaPosicaoY, atuais.capaPosicaoY),
+            corSecundaria: corHexOuAtual(data.corSecundaria, atuais.corSecundaria),
+            temaLoja: temaOuAtual(data.temaLoja, atuais.temaLoja),
+            fonteTitulos: fonteOuAtual(data.fonteTitulos, atuais.fonteTitulos),
+            coresAplicacao: coresAplicacaoOuAtual(data.coresAplicacao, atuais.coresAplicacao),
+            // Topo da loja: 'texto' (título, apoio e até 2 produtos) ou 'imagem' (banners)
+            bannerModo: modoBannerOuAtual(data.bannerModo, atuais.bannerModo, atuais.textoBanner),
+            bannerTitulo: textoBannerOuAtual(data.bannerTitulo, atuais.bannerTitulo, 80),
+            bannerTexto: textoBannerOuAtual(data.bannerTexto, atuais.bannerTexto, 160),
+            bannerProdutos: await produtosDaLoja(idsProdutosBannerOuAtual(data.bannerProdutos, atuais.bannerProdutos), est.id),
             formasPagamento: data.formasPagamento ?? atuais.formasPagamento ?? ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito'],
         };
 
