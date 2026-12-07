@@ -7,7 +7,7 @@ import { comandaService } from './comanda.service.js';
 import { pedidoService } from './pedido.service.js';
 import { produtoService } from './produto.service.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
-import { gerarCodigoComanda, calcularTotalComanda } from '../utils/comanda-utils.js';
+import { gerarCodigoComanda, calcularTotalComanda, recalcularTotalComanda } from '../utils/comanda-utils.js';
 import { getIO } from '../config/socket.js';
 import { logger } from '../utils/logger.js';
 import { dentroDoHorarioFuncionamento } from '../utils/horario.js';
@@ -155,16 +155,19 @@ export class ClienteService {
         if (comanda.status !== 'ativa') throw new BadRequestError('Comanda não está ativa');
 
         const pedido = await pedidoService.criarPedido({ comandaCodigo: comanda.codigo, itens, observacoes });
+        const totalEnvio = pedido.pedidosGerados.reduce((s, p) => s + Number(p.total), 0);
 
         // Aplicar cupom na comanda (se fornecido e ainda não aplicado)
         if (cupomCodigo && !comanda.cupomId) {
             try {
-                const resultado = await cupomService.validar(comanda.estabelecimentoId, cupomCodigo, Number(pedido.total), Number(comanda.taxaEntrega) || 0);
+                const resultado = await cupomService.validar(comanda.estabelecimentoId, cupomCodigo, totalEnvio, Number(comanda.taxaEntrega) || 0);
                 await cupomService.aplicarNaComanda(comanda.id, resultado.cupomId, resultado.desconto);
             } catch (e) {
                 logger.warn('Cupom inválido ao criar pedido — ignorado', { cupomCodigo });
             }
         }
+
+        await recalcularTotalComanda(comanda.id);
 
         return pedido;
     }
