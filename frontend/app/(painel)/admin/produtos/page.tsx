@@ -5,9 +5,10 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-    UtensilsCrossed, Plus, Edit, Trash2, RefreshCw, Tag, Star, X, Play,
-    Search, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pencil, MoreHorizontal, Upload, Eye, Copy, Check
+    UtensilsCrossed, Plus, Edit, Trash2, RefreshCw, Tag, Star, X, Play, ImageOff,
+    Search, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pencil, MoreHorizontal, Upload, Copy, Check
 } from 'lucide-react';
+import { ProdutoMidia } from '@/components/loja/ProdutoMidia';
 import toast from 'react-hot-toast';
 
 interface Categoria {
@@ -66,7 +67,6 @@ export default function ProdutosPage() {
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [showCategoriaModal, setShowCategoriaModal] = useState(false);
     const [produtoToDelete, setProdutoToDelete] = useState<Produto | null>(null);
-    const [produtoParaVideo, setProdutoParaVideo] = useState<Produto | null>(null);
     const [produtoDetalhes, setProdutoDetalhes] = useState<Produto | null>(null);
 
     // Filtros e paginação
@@ -188,16 +188,15 @@ export default function ProdutosPage() {
         Math.round(((preco - precoPromo) / preco) * 100);
 
 
-    const getImagemProduto = (p: Produto) => {
-        if (p.imagemUrl) {
-            if (p.imagemUrl.startsWith('/')) {
-                const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
-                return `${apiUrl}${p.imagemUrl}`;
-            }
-            return p.imagemUrl;
+    // Só a foto cadastrada. Antes, produto sem foto ganhava uma imagem
+    // aleatória (picsum) — parecia ter foto no painel e na loja não aparecia.
+    const getImagemProduto = (p: Produto): string | null => {
+        if (!p.imagemUrl) return null;
+        if (p.imagemUrl.startsWith('/')) {
+            const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
+            return `${apiUrl}${p.imagemUrl}`;
         }
-        const seed = encodeURIComponent(p.id + p.nome);
-        return `https://picsum.photos/seed/${seed}/400/400`;
+        return p.imagemUrl;
     };
 
     useEffect(() => { carregarDados(); }, []);
@@ -692,7 +691,7 @@ export default function ProdutosPage() {
             </div>
 
             {/* ── Estatísticas ── */}
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Total de Produtos */}
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
                     <p className="text-gray-500 text-sm">Total de Produtos</p>
@@ -733,20 +732,6 @@ export default function ProdutosPage() {
                     <p className="text-gray-500 text-sm">Em Destaque</p>
                     <p className="text-3xl font-bold mt-1 text-yellow-500">{produtos.filter(p => p.destaque).length}</p>
                 </div>
-
-                {/* Visualizar Cardápio */}
-                <Link
-                    href="/admin/loja"
-                    className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between group hover:border-[#e9463c]/30 hover:shadow-md transition-all"
-                >
-                    <div>
-                        <p className="text-gray-500 text-sm">Visualizar Cardápio</p>
-                        <p className="text-sm font-medium text-[#e9463c] mt-1 group-hover:underline">Ver preview →</p>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-[#e9463c]/10 text-[#e9463c] group-hover:bg-[#e9463c]/20 transition-colors">
-                        <Eye className="w-5 h-5" />
-                    </div>
-                </Link>
             </div>
 
             {/* ── Abas de Categoria com setas ── */}
@@ -840,28 +825,35 @@ export default function ProdutosPage() {
                 {produtosPagina.map(produto => (
                     <div
                         key={produto.id}
-                        className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-shadow"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setProdutoDetalhes(produto)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProdutoDetalhes(produto); } }}
+                        title="Ver detalhes do produto"
+                        className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col hover:shadow-md hover:border-[#e9463c]/30 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e9463c]/40"
                     >
-                        {/* Imagem full-width */}
-                        <div className="relative overflow-hidden group" style={{ height: '220px' }}>
-                            <img
-                                src={getImagemProduto(produto)}
-                                alt={produto.nome}
-                                className="w-full h-full object-cover"
-                            />
-                            {/* Overlay vídeo */}
-                            <button
-                                type="button"
-                                onClick={() => setProdutoParaVideo(produto)}
-                                className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
-                                <span className="w-10 h-10 rounded-full bg-[#e9463c] flex items-center justify-center shadow">
-                                    <Play className="w-5 h-5 text-white fill-white ml-0.5" />
+                        {/* Foto (ou aviso de que falta foto) */}
+                        <div className="relative overflow-hidden bg-gray-50" style={{ height: '220px' }}>
+                            {getImagemProduto(produto) ? (
+                                <img
+                                    src={getImagemProduto(produto)!}
+                                    alt={produto.nome}
+                                    className="w-full h-full object-cover"
+                                />
+                            ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-300">
+                                    <ImageOff className="w-10 h-10" />
+                                    <span className="text-xs font-medium text-gray-400">Sem foto</span>
+                                </div>
+                            )}
+                            {produto.videoUrl && (
+                                <span className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-semibold px-2 py-1 rounded-full flex items-center gap-1">
+                                    <Play className="w-3 h-3 fill-white" /> Vídeo
                                 </span>
-                            </button>
+                            )}
                             {/* Botão destaque */}
                             <button
-                                onClick={() => toggleDestaque(produto.id)}
+                                onClick={(e) => { e.stopPropagation(); toggleDestaque(produto.id); }}
                                 className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 shadow text-gray-400 hover:text-yellow-500 transition-colors"
                             >
                                 <Star className="w-3.5 h-3.5" fill={produto.destaque ? '#EAB308' : 'none'} />
@@ -901,7 +893,7 @@ export default function ProdutosPage() {
 
                             <button
                                 type="button"
-                                onClick={() => toggleDisponivel(produto.id)}
+                                onClick={(e) => { e.stopPropagation(); toggleDisponivel(produto.id); }}
                                 title={produto.disponivel ? 'Clique para marcar como esgotado' : 'Clique para marcar como disponível'}
                                 className="text-left text-xs mt-0.5 w-fit"
                             >
@@ -911,13 +903,7 @@ export default function ProdutosPage() {
                                 }
                             </button>
 
-                            <div className="mt-auto pt-3 border-t border-gray-100 flex items-center justify-between">
-                                <button
-                                    onClick={() => setProdutoDetalhes(produto)}
-                                    className="text-xs font-medium text-[#e9463c] hover:underline"
-                                >
-                                    Visualizar Detalhes
-                                </button>
+                            <div className="mt-auto pt-3 border-t border-gray-100 flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex gap-1">
                                     <button
                                         onClick={() => abrirAdicionais(produto)}
@@ -1004,13 +990,9 @@ export default function ProdutosPage() {
                     <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50" onClick={() => setProdutoDetalhes(null)}>
                         <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
 
-                            {/* Imagem */}
-                            <div className="relative" style={{ height: '220px' }}>
-                                <img
-                                    src={getImagemProduto(produtoDetalhes)}
-                                    alt={produtoDetalhes.nome}
-                                    className="w-full h-full object-cover"
-                                />
+                            {/* Vídeo, se cadastrado; senão a foto */}
+                            <div className="relative bg-gray-900 h-72" style={{ '--brand': '#e9463c' } as React.CSSProperties}>
+                                <ProdutoMidia produto={{ nome: produtoDetalhes.nome, imagemUrl: getImagemProduto(produtoDetalhes), videoUrl: produtoDetalhes.videoUrl }} />
                                 {/* Botão fechar */}
                                 <button
                                     onClick={() => setProdutoDetalhes(null)}
@@ -1107,42 +1089,7 @@ export default function ProdutosPage() {
                                 >
                                     <Trash2 className="w-4 h-4" />
                                 </button>
-                                <button
-                                    onClick={() => {
-                                        setProdutoParaVideo(produtoDetalhes);
-                                        setProdutoDetalhes(null);
-                                    }}
-                                    className="px-4 py-2.5 rounded-xl bg-[#e9463c] text-white font-medium hover:bg-[#d42e24] transition-colors flex items-center justify-center gap-2"
-                                >
-                                    <Play className="w-4 h-4 fill-white" /> Ver Vídeo
-                                </button>
                             </div>
-                        </div>
-                    </div>
-                )
-            }
-
-            {/* ── Modal de Vídeo ── */}
-            {
-                produtoParaVideo && (
-                    <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50" onClick={() => setProdutoParaVideo(null)}>
-                        <div className="flex flex-col items-center max-h-[90vh]" onClick={e => e.stopPropagation()}>
-                            <div className="flex items-center justify-between w-full max-w-[280px] mb-2">
-                                <h2 className="text-base font-semibold text-white truncate flex-1 mr-2">{produtoParaVideo.nome}</h2>
-                                <button onClick={() => setProdutoParaVideo(null)} className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white shrink-0">
-                                    <X className="w-5 h-5" />
-                                </button>
-                            </div>
-                            {produtoParaVideo.videoUrl ? (
-                                <div className="w-full max-w-[280px] aspect-[9/16] rounded-2xl overflow-hidden bg-black shadow-2xl">
-                                    <iframe src={produtoParaVideo.videoUrl} title={produtoParaVideo.nome} className="w-full h-full"
-                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
-                                </div>
-                            ) : (
-                                <div className="w-full max-w-[280px] aspect-[9/16] flex items-center justify-center bg-gray-800 rounded-2xl text-gray-400 text-sm text-center px-4">
-                                    Vídeo não cadastrado para este produto.
-                                </div>
-                            )}
                         </div>
                     </div>
                 )
