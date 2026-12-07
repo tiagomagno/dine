@@ -1,7 +1,7 @@
 'use client';
 
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -55,7 +55,16 @@ function getCategoryIcon(nome: string): string {
     return '🍽️';
 }
 
+// useSearchParams exige Suspense no build de produção
 export default function ProdutosPage() {
+    return (
+        <Suspense fallback={null}>
+            <ProdutosConteudo />
+        </Suspense>
+    );
+}
+
+function ProdutosConteudo() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [produtos, setProdutos] = useState<Produto[]>([]);
