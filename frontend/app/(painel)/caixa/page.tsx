@@ -1,503 +1,219 @@
 'use client';
 
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { DollarSign, FileText, TrendingUp, RefreshCw, X, CreditCard, RotateCcw, CheckCircle, XCircle, Clock, AlertCircle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Loader2, RefreshCw, Receipt, X, Banknote, QrCode, CreditCard, Search } from 'lucide-react';
+import { api } from '@/services/api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-const BASE_URL = API_URL.replace(/\/api\/?$/, '');
-
-interface Comanda {
+interface ComandaCaixa {
     id: string;
     codigo: string;
     nomeCliente: string;
-    telefoneCliente: string;
-    mesa?: string;
-    mesaRelacao?: { numero: string };
-    formaPagamento: string;
-    totalEstimado: number;
-    totalCalculado?: number;
-    pedidos: Array<{
-        id: string;
-        total: number;
-        itens: Array<{
-            quantidade: number;
-            precoUnitario: number;
-            subtotal: number;
-            produto: { nome: string };
-        }>;
-    }>;
     createdAt: string;
+    updatedAt: string;
+    tipoComanda: string;
+    totalCalculado: number;
+    mesaRelacao?: { numero: string } | null;
+    pedidos: Array<{ id: string; metodoPagamento?: string | null; itens: Array<{ quantidade: number }> }>;
 }
 
-export default function CaixaPage() {
-    const router = useRouter();
-    const [comandas, setComandas] = useState<Comanda[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [modalComanda, setModalComanda] = useState<Comanda | null>(null);
-    const [metodoPagamento, setMetodoPagamento] = useState('');
+type Situacao = 'abertas' | 'pagas';
 
-    // Transações
-    const [transacoesComanda, setTransacoesComanda] = useState<Comanda | null>(null);
-    const [transacoes, setTransacoes] = useState<any[]>([]);
-    const [loadingTransacoes, setLoadingTransacoes] = useState(false);
+const METODOS = [
+    { id: 'dinheiro', rotulo: 'Dinheiro', Icone: Banknote },
+    { id: 'pix', rotulo: 'PIX', Icone: QrCode },
+    { id: 'cartao_credito', rotulo: 'Crédito', Icone: CreditCard },
+    { id: 'cartao_debito', rotulo: 'Débito', Icone: CreditCard },
+] as const;
+const ROTULO_METODO: Record<string, string> = Object.fromEntries(METODOS.map(m => [m.id, m.rotulo]));
+
+const brl = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+const aberta = (iso: string) => {
+    const min = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Caixa em formato de lista: quem controla o dinheiro é o caixa da casa; o
+ * sistema só registra a baixa (pago + forma de pagamento) de cada comanda.
+ */
+export default function CaixaPage() {
+    const [situacao, setSituacao] = useState<Situacao>('abertas');
+    const [comandas, setComandas] = useState<ComandaCaixa[] | null>(null);
+    const [busca, setBusca] = useState('');
+    const [baixa, setBaixa] = useState<ComandaCaixa | null>(null);
+
+    const carregar = useCallback(async () => {
+        try {
+            setComandas(await api.get<ComandaCaixa[]>(`/caixa/comandas${situacao === 'pagas' ? '?situacao=pagas' : ''}`));
+        } catch {
+            toast.error('Erro ao carregar o caixa');
+            setComandas([]);
+        }
+    }, [situacao]);
 
     useEffect(() => {
-        carregarComandas();
-        const interval = setInterval(carregarComandas, 30000);
-        return () => clearInterval(interval);
-    }, []);
+        setComandas(null);
+        carregar();
+        const t = setInterval(carregar, 30000);
+        return () => clearInterval(t);
+    }, [carregar]);
 
-    const carregarComandas = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            if (!token) {
-                router.push('/auth/login');
-                return;
-            }
-
-            const response = await fetch(`${BASE_URL}/api/caixa/comandas`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                setComandas(data);
-            } else if (response.status === 401) {
-                toast.error('Sessão expirada. Faça login novamente.');
-                router.push('/auth/login');
-            }
-        } catch (error) {
-            console.error('Erro ao carregar comandas:', error);
-            toast.error('Erro ao carregar comandas');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const processarPagamento = async () => {
-        if (!modalComanda || !metodoPagamento) {
-            toast.error('Selecione um método de pagamento');
-            return;
-        }
-
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${BASE_URL}/api/caixa/comandas/${modalComanda.id}/pagar`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ metodoPagamento }),
-            });
-
-            if (response.ok) {
-                // Registra transação formal
-                const total = modalComanda.totalCalculado || Number(modalComanda.totalEstimado);
-                await registrarTransacao(modalComanda.id, total, metodoPagamento, 'pago');
-                toast.success('Pagamento processado com sucesso!');
-                setModalComanda(null);
-                setMetodoPagamento('');
-                carregarComandas();
-            } else {
-                // Registra tentativa falha para histórico
-                const total = modalComanda.totalCalculado || Number(modalComanda.totalEstimado);
-                await registrarTransacao(modalComanda.id, total, metodoPagamento, 'falhou');
-                toast.error('Erro ao processar pagamento');
-            }
-        } catch (error) {
-            console.error('Erro:', error);
-            toast.error('Erro ao processar pagamento');
-        }
-    };
-
-    const token = () => localStorage.getItem('token');
-
-    const abrirTransacoes = async (comanda: Comanda) => {
-        setTransacoesComanda(comanda);
-        setLoadingTransacoes(true);
-        try {
-            const res = await fetch(`${BASE_URL}/api/transacoes/${comanda.id}`, {
-                headers: { 'Authorization': `Bearer ${token()}` },
-            });
-            if (res.ok) setTransacoes(await res.json());
-        } catch { toast.error('Erro ao carregar transações'); }
-        finally { setLoadingTransacoes(false); }
-    };
-
-    const registrarTransacao = async (comandaId: string, valor: number, metodo: string, status = 'pago') => {
-        const res = await fetch(`${BASE_URL}/api/transacoes`, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token()}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ comandaId, valor, metodo, status, provedor: 'manual' }),
-        });
-        return res.ok ? res.json() : null;
-    };
-
-    const atualizarTransacao = async (id: string, status: string) => {
-        const res = await fetch(`${BASE_URL}/api/transacoes/${id}/status`, {
-            method: 'PATCH',
-            headers: { 'Authorization': `Bearer ${token()}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status }),
-        });
-        if (res.ok) {
-            const atualizada = await res.json();
-            setTransacoes(prev => prev.map(t => t.id === id ? atualizada : t));
-            toast.success(`Transação marcada como ${status}`);
-        }
-    };
-
-    const statusBadge = (status: string) => {
-        const map: Record<string, { label: string; cls: string; icon: React.ReactNode }> = {
-            pendente:    { label: 'Pendente',    cls: 'bg-gray-100 text-gray-600',   icon: <Clock className="w-3 h-3" /> },
-            processando: { label: 'Processando', cls: 'bg-blue-100 text-blue-700',   icon: <Clock className="w-3 h-3" /> },
-            pago:        { label: 'Pago',        cls: 'bg-green-100 text-green-700', icon: <CheckCircle className="w-3 h-3" /> },
-            falhou:      { label: 'Falhou',      cls: 'bg-red-100 text-red-700',     icon: <XCircle className="w-3 h-3" /> },
-            reembolsado: { label: 'Reembolsado', cls: 'bg-amber-100 text-amber-700', icon: <RotateCcw className="w-3 h-3" /> },
-            cancelado:   { label: 'Cancelado',   cls: 'bg-gray-100 text-gray-500',   icon: <XCircle className="w-3 h-3" /> },
-            chargeback:  { label: 'Chargeback',  cls: 'bg-purple-100 text-purple-700', icon: <AlertCircle className="w-3 h-3" /> },
-        };
-        const cfg = map[status] ?? map['pendente'];
-        return (
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${cfg.cls}`}>
-                {cfg.icon}{cfg.label}
-            </span>
-        );
-    };
-
-    const totalGeral = comandas.reduce((acc, c) => acc + (c.totalCalculado || Number(c.totalEstimado)), 0);
-
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center min-h-[60vh]">
-                <div className="text-center">
-                    <LoadingSpinner size="lg" />
-                    <p className="text-gray-600">Carregando comandas...</p>
-                </div>
-            </div>
-        );
-    }
+    const termo = busca.trim().toLowerCase();
+    const lista = (comandas ?? []).filter(c => !termo
+        || c.codigo.toLowerCase().includes(termo)
+        || c.nomeCliente?.toLowerCase().includes(termo)
+        || c.mesaRelacao?.numero?.toLowerCase() === termo.replace(/^mesa\s*/, ''));
+    const totalLista = lista.reduce((s, c) => s + Number(c.totalCalculado || 0), 0);
 
     return (
-        <div className="space-y-6">
-            {/* Header - mesmo padrão das demais páginas */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">Caixa</h1>
-                    <p className="text-gray-500 text-sm mt-0.5">
-                        {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
-                    </p>
+                    <p className="text-sm text-gray-500 mt-0.5">Dê baixa nas comandas pagas no estabelecimento.</p>
                 </div>
-                <button
-                    onClick={carregarComandas}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium"
-                >
-                    <RefreshCw className="w-4 h-4" />
-                    Atualizar
+                <button onClick={carregar} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium">
+                    <RefreshCw className="w-4 h-4" /> Atualizar
                 </button>
             </div>
 
-            {/* KPIs - cards estilo painel */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Comandas Pendentes</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">{comandas.length}</p>
-                        </div>
-                        <div className="p-2 rounded-lg bg-primary-100">
-                            <FileText className="w-6 h-6 text-primary-600" />
-                        </div>
-                    </div>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div role="tablist" className="flex gap-1 border-b border-gray-200">
+                    {([['abertas', 'Em aberto'], ['pagas', 'Pagas hoje']] as const).map(([id, rotulo]) => (
+                        <button
+                            key={id}
+                            role="tab"
+                            aria-selected={situacao === id}
+                            onClick={() => setSituacao(id)}
+                            className={`px-4 py-2.5 -mb-px border-b-2 text-sm font-semibold transition-colors ${situacao === id ? 'border-[#e9463c] text-[#e9463c]' : 'border-transparent text-gray-500 hover:text-gray-900'}`}
+                        >
+                            {rotulo}
+                        </button>
+                    ))}
                 </div>
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Valor Total</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">R$ {totalGeral.toFixed(2)}</p>
-                        </div>
-                        <div className="p-2 rounded-lg bg-green-100">
-                            <DollarSign className="w-6 h-6 text-green-600" />
-                        </div>
-                    </div>
-                </div>
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-gray-500">Ticket Médio</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">
-                                R$ {comandas.length > 0 ? (totalGeral / comandas.length).toFixed(2) : '0.00'}
-                            </p>
-                        </div>
-                        <div className="p-2 rounded-lg bg-amber-100">
-                            <TrendingUp className="w-6 h-6 text-amber-600" />
-                        </div>
-                    </div>
+                <div className="relative sm:w-72">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                        value={busca}
+                        onChange={e => setBusca(e.target.value)}
+                        placeholder="Buscar comanda, cliente ou mesa"
+                        autoComplete="off"
+                        className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-lg text-sm text-gray-900 placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c]"
+                    />
                 </div>
             </div>
 
-            {/* Lista de Comandas */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-4">Comandas Aguardando Pagamento</h2>
-
-                {comandas.length === 0 ? (
-                    <div className="text-center py-12">
-                        <FileText className="w-14 h-14 text-gray-300 mx-auto mb-3" />
-                        <p className="text-gray-500">Nenhuma comanda pendente</p>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {comandas.map((comanda) => (
-                            <div
-                                key={comanda.id}
-                                className="rounded-xl border border-gray-100 p-5 hover:shadow-md transition-shadow bg-gray-50/30"
-                            >
-                                <div className="flex items-start justify-between mb-4">
-                                    <div className="flex-1">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <h3 className="text-lg font-semibold text-gray-900">
-                                                {comanda.mesaRelacao?.numero
-                                                    ? `Mesa ${comanda.mesaRelacao.numero}`
-                                                    : `Individual #${comanda.codigo.slice(0, 6)}`
-                                                }
-                                            </h3>
-                                            <span className="px-2.5 py-0.5 bg-primary-100 text-primary-700 rounded-full text-xs font-medium">
-                                                {comanda.pedidos.length} pedido(s)
-                                            </span>
-                                        </div>
-                                        <p className="font-medium text-gray-800">{comanda.nomeCliente}</p>
-                                        <p className="text-sm text-gray-500">{comanda.telefoneCliente}</p>
-                                        <p className="text-xs text-gray-400 mt-1">
-                                            {comanda.formaPagamento === 'imediato' ? 'Pagar Agora' : 'Pagar no Final'}
-                                        </p>
-                                    </div>
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="hidden md:grid grid-cols-[1fr_1.3fr_0.7fr_0.6fr_0.8fr_auto] gap-4 px-5 py-3 border-b border-gray-100 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    <span>Comanda</span><span>Cliente</span><span>{situacao === 'pagas' ? 'Forma' : 'Aberta há'}</span><span>Itens</span><span className="text-right">Total</span><span className="w-28 text-right">{situacao === 'pagas' ? 'Situação' : 'Ação'}</span>
+                </div>
+                {comandas === null && <p className="px-5 py-10 text-center text-sm text-gray-400">Carregando…</p>}
+                {comandas !== null && lista.length === 0 && (
+                    <p className="px-5 py-10 text-center text-sm text-gray-400">
+                        {termo ? 'Nada encontrado.' : situacao === 'pagas' ? 'Nenhuma comanda paga hoje.' : 'Nenhuma comanda em aberto.'}
+                    </p>
+                )}
+                <ul className="divide-y divide-gray-100">
+                    {lista.map(c => {
+                        const itens = c.pedidos.reduce((s, p) => s + p.itens.reduce((a, i) => a + i.quantidade, 0), 0);
+                        const metodo = c.pedidos.find(p => p.metodoPagamento)?.metodoPagamento;
+                        return (
+                            <li key={c.id} className="grid grid-cols-2 md:grid-cols-[1fr_1.3fr_0.7fr_0.6fr_0.8fr_auto] gap-2 md:gap-4 px-5 py-4 items-center">
+                                <div>
+                                    <p className="text-sm font-bold text-gray-900">{c.mesaRelacao?.numero ? `Mesa ${c.mesaRelacao.numero}` : 'Individual'}</p>
+                                    <p className="text-xs font-mono text-gray-500">{c.codigo}</p>
                                 </div>
-                                <div className="border-t border-gray-100 pt-4 flex items-center justify-between">
-                                    <div>
-                                        <p className="text-xs text-gray-500">Total</p>
-                                        <p className="text-xl font-bold text-primary-600">
-                                            R$ {(comanda.totalCalculado || Number(comanda.totalEstimado)).toFixed(2)}
-                                        </p>
-                                    </div>
-                                    <div className="flex gap-2">
+                                <p className="text-sm text-gray-800 truncate">{c.nomeCliente || '—'}</p>
+                                <p className="text-sm text-gray-600">{situacao === 'pagas' ? (metodo ? ROTULO_METODO[metodo] ?? metodo : '—') : aberta(c.createdAt)}</p>
+                                <p className="text-sm text-gray-600">{itens} {itens === 1 ? 'item' : 'itens'}</p>
+                                <p className="text-sm font-bold text-gray-900 md:text-right">{brl(Number(c.totalCalculado || 0))}</p>
+                                <div className="md:w-28 flex md:justify-end">
+                                    {situacao === 'pagas' ? (
+                                        <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-green-100 text-green-700">Paga</span>
+                                    ) : (
                                         <button
-                                            onClick={() => abrirTransacoes(comanda)}
-                                            className="flex items-center gap-1.5 px-3 py-2.5 border border-gray-200 text-gray-600 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
-                                            title="Histórico de pagamentos"
+                                            onClick={() => setBaixa(c)}
+                                            disabled={!c.totalCalculado}
+                                            title={!c.totalCalculado ? 'Comanda sem pedidos' : undefined}
+                                            className="px-3 py-1.5 rounded-lg bg-[#e9463c] text-white text-xs font-bold hover:bg-[#d42e24] disabled:opacity-40"
                                         >
-                                            <CreditCard className="w-4 h-4" />
+                                            Dar baixa
                                         </button>
-                                        <button
-                                            onClick={() => setModalComanda(comanda)}
-                                            className="bg-primary-500 text-white px-5 py-2.5 rounded-lg font-medium text-sm hover:bg-primary-600 transition-colors"
-                                        >
-                                            Fechar Conta
-                                        </button>
-                                    </div>
+                                    )}
                                 </div>
-                            </div>
-                        ))}
+                            </li>
+                        );
+                    })}
+                </ul>
+                {lista.length > 0 && (
+                    <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 bg-gray-50 text-sm">
+                        <span className="text-gray-600">{lista.length} {lista.length === 1 ? 'comanda' : 'comandas'}</span>
+                        <span className="font-bold text-gray-900">{situacao === 'pagas' ? 'Recebido hoje' : 'Em aberto'}: {brl(totalLista)}</span>
                     </div>
                 )}
             </div>
 
-                {/* Modal de Fechamento - estilo alinhado ao painel */}
-                {modalComanda && (
-                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                        <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-lg border border-gray-100">
-                            <div className="p-6">
-                                <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
-                                    <div>
-                                        <h2 className="text-xl font-bold text-gray-900">Fechar Conta</h2>
-                                        <p className="text-sm text-gray-500 mt-0.5">Confirme os detalhes e registre o pagamento</p>
-                                    </div>
-                                    <button
-                                        onClick={() => { setModalComanda(null); setMetodoPagamento(''); }}
-                                        className="p-2 rounded-lg hover:bg-gray-100 text-gray-500"
-                                    >
-                                        <X className="w-5 h-5" />
-                                    </button>
-                                </div>
+            {baixa && <ModalBaixa comanda={baixa} onFechar={() => setBaixa(null)} onPaga={() => { setBaixa(null); carregar(); }} />}
+        </div>
+    );
+}
 
-                                <div className="mb-6">
-                                    <div className="bg-gray-50 rounded-lg p-4 mb-4 border border-gray-100">
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div>
-                                                <p className="text-xs text-gray-500 mb-0.5">Cliente</p>
-                                                <p className="font-semibold text-gray-900">{modalComanda.nomeCliente}</p>
-                                                <p className="text-sm text-gray-600">{modalComanda.telefoneCliente}</p>
-                                            </div>
-                                            <div>
-                                                <p className="text-xs text-gray-500 mb-0.5">Identificação</p>
-                                                <p className="font-semibold text-gray-900">
-                                                    {modalComanda.mesaRelacao?.numero ? `Mesa ${modalComanda.mesaRelacao.numero}` : `#${modalComanda.codigo.slice(0, 6)}`}
-                                                </p>
-                                                <p className="text-sm text-gray-600">{modalComanda.pedidos.length} pedido(s)</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <h3 className="text-sm font-semibold text-gray-900 mb-2">Itens consumidos</h3>
-                                    <div className="bg-gray-50 rounded-lg p-4 mb-4 max-h-48 overflow-y-auto border border-gray-100">
-                                        <div className="space-y-2">
-                                            {modalComanda.pedidos.map((pedido) =>
-                                                pedido.itens.map((item, idx) => (
-                                                    <div key={idx} className="flex justify-between items-center py-2 border-b border-gray-100 last:border-0 text-sm">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="bg-primary-500 text-white px-2 py-0.5 rounded text-xs font-medium">
-                                                                {item.quantidade}x
-                                                            </span>
-                                                            <span className="text-gray-900">{item.produto.nome}</span>
-                                                        </div>
-                                                        <span className="font-medium text-gray-900">R$ {Number(item.subtotal).toFixed(2)}</span>
-                                                    </div>
-                                                ))
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-primary-500 text-white rounded-lg p-4">
-                                        <div className="flex justify-between items-center">
-                                            <span className="font-semibold">Total da conta</span>
-                                            <span className="text-2xl font-bold">
-                                                R$ {(modalComanda.totalCalculado || Number(modalComanda.totalEstimado)).toFixed(2)}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="mb-6">
-                                    <label className="block text-sm font-semibold text-gray-900 mb-2">Método de pagamento *</label>
-                                    <div className="grid grid-cols-3 gap-3">
-                                        {['dinheiro', 'cartao', 'pix'].map((metodo) => (
-                                            <button
-                                                key={metodo}
-                                                onClick={() => setMetodoPagamento(metodo)}
-                                                className={`py-3 px-4 rounded-lg border-2 text-sm font-medium transition-colors ${metodoPagamento === metodo
-                                                    ? 'border-primary-500 bg-primary-50 text-primary-700'
-                                                    : 'border-gray-200 hover:border-gray-300 text-gray-700'
-                                                }`}
-                                            >
-                                                {metodo === 'dinheiro' && '💵 Dinheiro'}
-                                                {metodo === 'cartao' && '💳 Cartão'}
-                                                {metodo === 'pix' && '📱 PIX'}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="flex gap-3">
-                                    <button
-                                        onClick={() => { setModalComanda(null); setMetodoPagamento(''); }}
-                                        className="flex-1 py-3 rounded-lg border border-gray-200 text-gray-700 font-medium hover:bg-gray-50"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        onClick={processarPagamento}
-                                        disabled={!metodoPagamento}
-                                        className="flex-1 py-3 rounded-lg bg-primary-500 text-white font-medium hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        Confirmar pagamento
-                                    </button>
-                                </div>
-                            </div>
+function ModalBaixa({ comanda, onFechar, onPaga }: { comanda: ComandaCaixa; onFechar: () => void; onPaga: () => void }) {
+    const [metodo, setMetodo] = useState<string>('dinheiro');
+    const [salvando, setSalvando] = useState(false);
+    const confirmar = async () => {
+        setSalvando(true);
+        try {
+            await api.post(`/caixa/comandas/${comanda.id}/pagar`, { metodoPagamento: metodo });
+            toast.success(`Baixa registrada · ${comanda.mesaRelacao?.numero ? `Mesa ${comanda.mesaRelacao.numero}` : comanda.codigo}`);
+            onPaga();
+        } catch (err: any) {
+            toast.error(err?.message || 'Erro ao registrar o pagamento');
+        } finally {
+            setSalvando(false);
+        }
+    };
+    return (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onFechar}>
+            <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
+                <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+                    <div>
+                        <h2 className="font-bold text-lg text-gray-900 flex items-center gap-2"><Receipt className="w-5 h-5 text-[#e9463c]" /> Dar baixa</h2>
+                        <p className="text-sm text-gray-500">{comanda.mesaRelacao?.numero ? `Mesa ${comanda.mesaRelacao.numero} · ` : ''}{comanda.nomeCliente} · {comanda.codigo}</p>
+                    </div>
+                    <button onClick={onFechar} aria-label="Fechar" className="p-2 rounded-full bg-gray-100 hover:bg-gray-200"><X className="w-5 h-5 text-gray-500" /></button>
+                </div>
+                <div className="p-5 space-y-4">
+                    <div className="flex items-baseline justify-between">
+                        <span className="text-gray-600">Total da comanda</span>
+                        <span className="text-2xl font-extrabold text-gray-900">{brl(Number(comanda.totalCalculado || 0))}</span>
+                    </div>
+                    <div>
+                        <p className="text-sm font-semibold text-gray-700 mb-2">Como foi pago?</p>
+                        <div className="grid grid-cols-2 gap-2">
+                            {METODOS.map(({ id, rotulo, Icone }) => (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setMetodo(id)}
+                                    aria-pressed={metodo === id}
+                                    className={`flex items-center gap-2 px-3 py-3 rounded-xl border-2 text-sm font-semibold transition-colors ${metodo === id ? 'border-[#e9463c] bg-[#e9463c]/5 text-[#e9463c]' : 'border-gray-200 text-gray-700 hover:border-gray-300'}`}
+                                >
+                                    <Icone className="w-4 h-4" /> {rotulo}
+                                </button>
+                            ))}
                         </div>
                     </div>
-                )}
-            {/* Modal Histórico de Transações */}
-            {transacoesComanda && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-xl max-w-lg w-full shadow-xl">
-                        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
-                            <div>
-                                <h2 className="font-bold text-lg text-gray-900">Histórico de Pagamentos</h2>
-                                <p className="text-sm text-gray-500">
-                                    {transacoesComanda.mesaRelacao?.numero
-                                        ? `Mesa ${transacoesComanda.mesaRelacao.numero}`
-                                        : transacoesComanda.nomeCliente}
-                                </p>
-                            </div>
-                            <button onClick={() => setTransacoesComanda(null)} className="p-2 rounded-full bg-gray-100 hover:bg-gray-200">
-                                <X className="w-5 h-5 text-gray-500" />
-                            </button>
-                        </div>
-
-                        <div className="p-5 space-y-3 max-h-80 overflow-y-auto">
-                            {loadingTransacoes ? (
-                                <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" /></div>
-                            ) : transacoes.length === 0 ? (
-                                <div className="text-center py-8 text-gray-400">
-                                    <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                                    <p className="text-sm">Nenhuma transação registrada</p>
-                                </div>
-                            ) : (
-                                transacoes.map((t: any) => (
-                                    <div key={t.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
-                                        <div className="flex items-center gap-3">
-                                            {statusBadge(t.status)}
-                                            <div>
-                                                <p className="font-semibold text-sm text-gray-900">
-                                                    R$ {Number(t.valor).toFixed(2)}
-                                                    {t.metodo && <span className="text-gray-500 font-normal ml-1">· {t.metodo}</span>}
-                                                </p>
-                                                <p className="text-xs text-gray-400">
-                                                    {new Date(t.criadoAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                                                    {t.provedor && t.provedor !== 'manual' && ` · ${t.provedor}`}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="flex gap-1">
-                                            {t.status === 'falhou' && (
-                                                <button
-                                                    onClick={() => atualizarTransacao(t.id, 'pendente')}
-                                                    className="text-xs px-2 py-1 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 font-medium"
-                                                    title="Permitir retry"
-                                                >
-                                                    Retry
-                                                </button>
-                                            )}
-                                            {t.status === 'pago' && (
-                                                <button
-                                                    onClick={() => atualizarTransacao(t.id, 'reembolsado')}
-                                                    className="text-xs px-2 py-1 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-100 font-medium"
-                                                >
-                                                    Reembolsar
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        {/* Registrar pagamento manual */}
-                        <div className="p-5 border-t border-gray-100 space-y-3">
-                            <p className="text-sm font-semibold text-gray-700">Registrar pagamento manual</p>
-                            <div className="flex gap-2">
-                                {['pix', 'dinheiro', 'cartao'].map(m => (
-                                    <button
-                                        key={m}
-                                        onClick={async () => {
-                                            const total = transacoesComanda.totalCalculado || Number(transacoesComanda.totalEstimado);
-                                            const nova = await registrarTransacao(transacoesComanda.id, total, m, 'pago');
-                                            if (nova) { setTransacoes(prev => [nova, ...prev]); toast.success('Pagamento registrado!'); carregarComandas(); }
-                                        }}
-                                        className="flex-1 py-2 text-sm font-semibold border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-700 transition-colors"
-                                    >
-                                        {m === 'pix' ? '📱 PIX' : m === 'dinheiro' ? '💵 Dinheiro' : '💳 Cartão'}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                    <p className="text-xs text-gray-500">A comanda é fechada e os pedidos que ainda não foram liberados seguem para a produção.</p>
+                    <div className="flex gap-3">
+                        <button onClick={onFechar} className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50">Cancelar</button>
+                        <button onClick={confirmar} disabled={salvando} className="flex-1 px-4 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 flex items-center justify-center gap-2">
+                            {salvando && <Loader2 className="w-4 h-4 animate-spin" />} Confirmar pagamento
+                        </button>
                     </div>
                 </div>
-            )}
+            </div>
         </div>
     );
 }
