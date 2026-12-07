@@ -35,9 +35,6 @@ GOOGLE_CLIENT_ID=          # login social
 MICROSOFT_CLIENT_ID=       # login social
 ```
 
-> `MYSQL_SOURCE_URL` só é usado pelo script de migração de dados legado
-> (`backend/prisma/migration-mysql-to-postgres/`). Não é necessário para rodar o sistema.
->
 > Não há mais variáveis do Stripe: a integração foi removida. A cobrança da
 > assinatura está em stand-by (ver [ESTADO.md](../ESTADO.md)).
 

@@ -901,25 +901,10 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                         </div>
                     )}
 
-                    {/* Rodapé do formulário */}
-                    <div className="mt-8 pt-6 border-t border-gray-100 flex items-center justify-end gap-3">
-                        <button
-                            type="button"
-                            onClick={descartar}
-                            disabled={!alterado}
-                            className="px-6 py-2.5 rounded-lg border border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50 transition-colors disabled:opacity-40"
-                        >
-                            Descartar
-                        </button>
-                        <button
-                            onClick={handleSave}
-                            disabled={isSaving}
-                            className="bg-[#e9463c] hover:bg-[#d42e24] text-white font-bold py-2.5 px-6 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-70 shrink-0"
-                        >
-                            {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Settings className="w-5 h-5" />}
-                            Salvar Alterações
-                        </button>
-                    </div>
+                    {/* Salvar/Descartar ficam só na barra flutuante abaixo (antes havia
+                        também um rodapé fixo e os botões apareciam em dobro). O espaço evita
+                        que a barra cubra o fim do formulário. */}
+                    {alterado && <div className="h-20" aria-hidden />}
                 </div>
             </div>
 

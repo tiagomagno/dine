@@ -20,10 +20,12 @@ Coolify) passou a usar PostgreSQL.
   (`backend/src/config/database.ts`). A URL vem de `DATABASE_URL`
   (`postgresql://usuario:senha@host:5432/dine`); a configuração do CLI está em
   `backend/prisma.config.ts`.
-- Migrations MySQL antigas foram arquivadas em `prisma/migrations-mysql-archive/`;
-  o histórico ativo está em `prisma/migrations/`.
-- Dados legados: script `prisma/migration-mysql-to-postgres/migrate.ts`
-  (usa `MYSQL_SOURCE_URL`), executado uma única vez.
+- O histórico ativo de migrations está em `prisma/migrations/`.
+- Removidos em 2026-12-07 (ficam no histórico do git): as migrations MySQL
+  arquivadas (`prisma/migrations-mysql-archive/`), o script de migração de
+  dados `prisma/migration-mysql-to-postgres/` (`MYSQL_SOURCE_URL`) e scripts
+  de teste que apontavam para MySQL. A produção passou a usar um PostgreSQL
+  novo, criado do zero pelas migrations, sem importar os dados do MySQL.
 
 ## Consequências
 
