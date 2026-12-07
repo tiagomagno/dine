@@ -131,7 +131,21 @@ Ainda abertos, em ordem de prioridade:
   bar/cozinha (e no contador do menu). Falta a regra: ao fechar a comanda, o
   que acontece com pedidos ainda não entregues?
 
+### Banco de dados
+- Migração `20261207120000_reserva_mesa_colaborador_vigencia` (só acréscimo:
+  `reservas.mesa_id`, `criado_por_id`, `duracao_minutos`). Escrita à mão e
+  marcada como aplicada no banco local porque o `prisma migrate dev` acusa
+  **divergência antiga** entre o banco local e o histórico (ex.: tabela
+  `usuarios`) e pede para apagar o banco. Não resetar sem backup; investigar
+  a divergência antes do próximo `migrate dev`. Em produção, `migrate deploy`
+  aplica só essa migração.
+
 ### Segurança
+- Corrigido (2026-12-07): alterar/excluir reserva e item da fila buscava só
+  pelo id (um gestor podia mexer em outra loja); agora exige a loja do token.
+- Corrigido (2026-12-07): avaliações na Visão geral usam rota enxuta
+  (`/gestor/dashboard/avaliacoes`). A rota antiga `/gestor/avaliacoes`
+  (módulo Relacionamento) ainda devolve o usuário inteiro, com hash de senha.
 - O evento Socket.IO `join:estabelecimento` não exige login: qualquer um que
   saiba o id da loja entra na sala e recebe todos os pedidos em tempo real.
   A loja do cliente **não** usa essa sala (usa `join:comanda` com o código da
