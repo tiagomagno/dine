@@ -9,6 +9,8 @@ import { logger } from './utils/logger.js';
 import routes from './routes/index.js';
 import { setIO } from './config/socket.js';
 import prisma from './config/database.js';
+import redisClient from './config/redis.js';
+import { podeEntrarNaSalaDaLoja } from './utils/socketAuth.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 
 // Carregar variáveis de ambiente
@@ -104,14 +106,25 @@ app.use('/api', routes);
 io.on('connection', (socket) => {
     logger.info('Cliente WebSocket conectado', { socketId: socket.id });
 
-    // Entrar em uma sala (estabelecimento)
-    socket.on('join:estabelecimento', (estabelecimentoId: string) => {
+    // Sala do painel: exige o token de login (handshake auth.token) e que a
+    // pessoa seja da equipe dessa loja. Antes bastava saber o id da loja.
+    socket.on('join:estabelecimento', async (estabelecimentoId: unknown) => {
+        const autorizado = await podeEntrarNaSalaDaLoja(socket.handshake.auth?.token, estabelecimentoId, {
+            segredo: process.env.JWT_SECRET,
+            estaRevogado: async (token) => Boolean(await redisClient.get(`bl_${token}`)),
+        });
+        if (!autorizado) {
+            logger.warn('Socket recusado na sala da loja', { socketId: socket.id });
+            socket.emit('erro:sala', 'Não autorizado');
+            return;
+        }
         socket.join(`estabelecimento:${estabelecimentoId}`);
         logger.debug('Socket entrou na sala', { socketId: socket.id, estabelecimentoId });
     });
 
     // Sair de uma sala
-    socket.on('leave:estabelecimento', (estabelecimentoId: string) => {
+    socket.on('leave:estabelecimento', (estabelecimentoId: unknown) => {
+        if (typeof estabelecimentoId !== 'string') return;
         socket.leave(`estabelecimento:${estabelecimentoId}`);
         logger.debug('Socket saiu da sala', { socketId: socket.id, estabelecimentoId });
     });

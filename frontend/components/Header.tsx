@@ -101,9 +101,11 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
         carregarPedidosAguardando();
         const poll = setInterval(carregarPedidosAguardando, 30000);
 
-        const socket = io(config.socketUrl);
+        // A sala da loja exige o token de login (o servidor confere a equipe)
+        const socket = io(config.socketUrl, { auth: { token: localStorage.getItem('token') } });
         socketRef.current = socket;
-        socket.emit('join:estabelecimento', estabelecimentoId);
+        // Reentra na sala após reconexão (o servidor esquece as salas ao cair)
+        socket.on('connect', () => socket.emit('join:estabelecimento', estabelecimentoId));
         socket.on('pedido:novo', () => {
             carregarPedidosAguardando();
             if (localStorage.getItem('somNotificacao') !== 'false') {
