@@ -159,7 +159,7 @@ export default function PainelLayout({
     };
 
     return (
-        <div className="min-h-screen flex bg-gray-50">
+        <div className="painel min-h-screen flex bg-gray-50 text-gray-900">
             <PainelSidebar
                 isDeliveryOnly={isDeliveryOnly}
                 mobileOpen={mobileMenuOpen}

@@ -70,7 +70,7 @@ export default function SuperAdminLayout({
 
     // Se for a tela de login, não mostra a sidebar
     if (isLoginRoute) {
-        return <div className="min-h-screen bg-gray-50">{children}</div>;
+        return <div className="painel min-h-screen bg-gray-50 text-gray-900">{children}</div>;
     }
 
     const navigation = [
@@ -81,7 +81,7 @@ export default function SuperAdminLayout({
     ];
 
     return (
-        <div className="min-h-screen flex bg-gray-50">
+        <div className="painel min-h-screen flex bg-gray-50 text-gray-900">
             {/* Sidebar Exclusiva Super Admin */}
             <div className="w-64 bg-indigo-900 text-white flex flex-col shadow-xl">
                 <div className="p-6 border-b border-indigo-800">
