@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { config } from '@/lib/config';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
+import { nomeMesa } from '@/lib/mesa';
 interface Comanda {
     id: string;
     codigo: string;
@@ -292,7 +293,7 @@ export default function GarcomPage() {
                             <div className="flex items-center justify-between rounded-xl bg-gray-50 p-4">
                                 <div>
                                     <p className="text-sm font-semibold text-gray-900">
-                                        {(pagando.mesaRelacao?.numero ?? pagando.mesa) ? `Mesa ${pagando.mesaRelacao?.numero ?? pagando.mesa} · ` : ''}{pagando.nomeCliente}
+                                        {(pagando.mesaRelacao?.numero ?? pagando.mesa) ? `${nomeMesa(pagando.mesaRelacao?.numero ?? pagando.mesa)} · ` : ''}{pagando.nomeCliente}
                                     </p>
                                     <p className="text-xs text-gray-500 font-mono">{pagando.codigo}</p>
                                 </div>

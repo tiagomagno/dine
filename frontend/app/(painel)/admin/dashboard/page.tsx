@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+import { nomeMesa } from '@/lib/mesa';
 type Periodo = 'hoje' | 'mes' | 'ano';
 
 const PERIODOS: { value: Periodo; label: string }[] = [
@@ -292,7 +293,7 @@ export default function AdminDashboardPage() {
                                 const st = STATUS_LABEL[pedido.status] || { label: pedido.status, classes: 'bg-gray-100 text-gray-600' };
                                 const totalItens = pedido.itens.reduce((s, i) => s + i.quantidade, 0);
                                 const nomeExibicao = pedido.comanda.mesaRelacao?.numero
-                                    ? `Mesa ${pedido.comanda.mesaRelacao.numero}`
+                                    ? `${nomeMesa(pedido.comanda.mesaRelacao.numero)}`
                                     : pedido.comanda.nomeCliente;
                                 return (
                                     <li key={pedido.id} className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
@@ -412,7 +413,7 @@ function ModalAvaliacoes({ onFechar }: { onFechar: () => void }) {
                     {lista?.map(a => (
                         <div key={a.id} className="rounded-xl border border-gray-100 p-3">
                             <div className="flex items-center justify-between text-xs text-gray-500">
-                                <span>{a.comanda?.mesaRelacao?.numero ? `Mesa ${a.comanda.mesaRelacao.numero}` : `Comanda ${a.comanda?.codigo ?? ''}`}</span>
+                                <span>{a.comanda?.mesaRelacao?.numero ? `${nomeMesa(a.comanda.mesaRelacao.numero)}` : `Comanda ${a.comanda?.codigo ?? ''}`}</span>
                                 <span>{new Date(a.createdAt).toLocaleDateString('pt-BR')}</span>
                             </div>
                             <div className="mt-1.5 grid grid-cols-2 gap-2 text-sm">

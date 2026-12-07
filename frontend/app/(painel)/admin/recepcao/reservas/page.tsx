@@ -7,6 +7,7 @@ import { CalendarClock, Users, Plus, X, Loader2, Phone, Check, Trash2, Bell, Arm
 import { api } from '@/services/api';
 import { fetchFeatureFlags, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
+import { nomeMesa } from '@/lib/mesa';
 /* ─── Tipos ───────────────────────────────────────────────────────────── */
 
 interface Reserva {
@@ -203,7 +204,7 @@ function AbaReservas({ modalAberto, fecharModal }: { modalAberto: boolean; fecha
                                     </p>
                                     {r.observacoes && <p className="text-xs text-gray-400 italic truncate">{r.observacoes}</p>}
                                 </div>
-                                <p className="text-sm text-gray-700">{r.mesa?.numero ? `Mesa ${r.mesa.numero}` : <span className="text-gray-400">—</span>}</p>
+                                <p className="text-sm text-gray-700">{r.mesa?.numero ? `${nomeMesa(r.mesa.numero)}` : <span className="text-gray-400">—</span>}</p>
                                 <p className="text-sm text-gray-700 truncate">{r.criadoPor?.nome ?? <span className="text-gray-400">—</span>}</p>
                                 <span className={`justify-self-start text-[11px] font-bold px-2 py-1 rounded-full ${st.classe}`}>{st.rotulo}</span>
                                 <div className="flex items-center gap-1 md:justify-end md:w-40">
