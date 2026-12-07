@@ -26,3 +26,16 @@ export function getIO(): Server {
 export function isIOInitialized(): boolean {
     return ioInstance !== null;
 }
+
+/**
+ * Avisa quem acompanha a comanda (loja do cliente) que algo mudou — pedido
+ * novo, status alterado, comanda paga. Só um sinal, sem dados: o cliente
+ * relê a comanda pela rota pública de sempre. Falha de socket não derruba
+ * a operação que chamou.
+ */
+export function notificarComanda(comandaId: string) {
+    if (!ioInstance) return;
+    try {
+        ioInstance.to(`comanda:${comandaId}`).emit('comanda:atualizada', { comandaId });
+    } catch { /* tempo real é melhor esforço */ }
+}

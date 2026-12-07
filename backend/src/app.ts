@@ -8,6 +8,7 @@ import { Server } from 'socket.io';
 import { logger } from './utils/logger.js';
 import routes from './routes/index.js';
 import { setIO } from './config/socket.js';
+import prisma from './config/database.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 
 // Carregar variáveis de ambiente
@@ -113,6 +114,18 @@ io.on('connection', (socket) => {
     socket.on('leave:estabelecimento', (estabelecimentoId: string) => {
         socket.leave(`estabelecimento:${estabelecimentoId}`);
         logger.debug('Socket saiu da sala', { socketId: socket.id, estabelecimentoId });
+    });
+
+    // Loja do cliente: acompanha só a própria comanda. Precisa do código
+    // (o mesmo que dá acesso à comanda na rota pública); a sala usa o id.
+    socket.on('join:comanda', async (codigo: unknown) => {
+        if (typeof codigo !== 'string' || !/^[A-Z0-9]{4,12}$/i.test(codigo)) return;
+        try {
+            const comanda = await prisma.comanda.findUnique({ where: { codigo: codigo.toUpperCase() }, select: { id: true } });
+            if (comanda) socket.join(`comanda:${comanda.id}`);
+        } catch (error) {
+            logger.warn('Falha ao entrar na sala da comanda', { socketId: socket.id });
+        }
     });
 
     socket.on('disconnect', () => {
