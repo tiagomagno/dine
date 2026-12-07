@@ -73,8 +73,10 @@ superadmin em produção** (no banco local havia `reservas = false` gravado).
    mesa. Falta decidir se o garçom move a comanda inteira (com os pedidos) ou se
    o cliente faz isso lendo o novo QR, e o que acontece se a mesa nova já tiver
    comanda aberta (juntar ou manter separadas).
-2. **Entrar numa comanda aberta.** Quem lê o QR de uma mesa com comanda ativa
-   entra nela sem confirmação — definir se precisa de aprovação/código.
+2. ~~Entrar numa comanda aberta~~ — resolvido (2026-12-07): a mesa é só o
+   acesso; cada pessoa abre a própria comanda com nome e celular (até a
+   capacidade da mesa) e o celular guarda essa comanda. A leitura da mesa não
+   devolve mais a comanda de ninguém. Pedidos mostra mesa → pessoa.
 3. **"Pedir a conta" / recibo.** O app do cliente mostra o total; falta o
    botão de pedir a conta e o extrato/recibo final.
 
@@ -162,7 +164,7 @@ Ainda abertos, em ordem de prioridade:
   token de login de alguém da equipe da loja (`utils/socketAuth.ts`).
 - Corrigido (2026-12-07): em `/api/comandas` só abrir comanda e buscar por
   código continuam públicas; o resto exige login e a loja dona da comanda.
-5. Comanda individual (sem mesa) não fica salva no navegador.
+5. ~~Comanda individual não fica salva no navegador~~ — resolvido (2026-12-07).
 
 ### Operação
 6. Configurações do estabelecimento ainda mostram o toggle de delivery mesmo

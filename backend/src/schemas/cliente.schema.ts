@@ -16,8 +16,12 @@ export const criarComandaClienteSchema = z.object({
         tipoComanda: z.enum(['mesa', 'individual', 'delivery'], {
             errorMap: () => ({ message: 'Tipo de comanda inválido' }),
         }),
-        nomeCliente: z.string().min(1, 'Nome do cliente é obrigatório'),
-        telefoneCliente: z.string().min(1, 'Telefone do cliente é obrigatório'),
+        // Quem pede fica identificado (o garçom chama pelo nome; evita pedido anônimo)
+        nomeCliente: z.string().trim().min(2, 'Informe seu nome').max(60),
+        telefoneCliente: z.string().trim().refine(
+            (v) => v.replace(/\D/g, '').length >= 10,
+            'Informe um celular com DDD'
+        ),
         emailCliente: z.string().email('Email inválido').optional().or(z.literal('')),
         formaPagamento: z.enum(['imediato', 'final']).optional(),
         // Delivery
