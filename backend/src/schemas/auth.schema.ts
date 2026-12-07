@@ -5,6 +5,7 @@ export const loginSchema = z.object({
         email: z.string().email('Email inválido').optional(),
         senha: z.string().min(1, 'Senha é obrigatória').optional(),
         codigo: z.string().min(1, 'Código é obrigatório').optional(),
+        manterConectado: z.boolean().optional(),
     }).refine(
         (data) => (data.email && data.senha) || data.codigo,
         {

@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { notificarComanda } from '../config/socket.js';
 import QRCode from 'qrcode';
 import { CriarComandaDTO } from '../types/dto.js';
 import { NotFoundError, BadRequestError } from '../types/errors.js';
@@ -183,7 +184,7 @@ export class ComandaService {
 
         // Libera para produção qualquer pedido que ainda não tenha sido liberado
         for (const pedido of comanda.pedidos) {
-            if (pedido.status === 'criado' || pedido.status === 'aguardando_pagamento') {
+            if (pedido.status === 'recebido' || pedido.status === 'aguardando_pagamento') {
                 await pedidoService.atualizarStatus(pedido.id, 'pago', userId);
             }
         }
@@ -204,9 +205,11 @@ export class ComandaService {
             include: comandaInclude,
         });
 
+        notificarComanda(comandaId);
         logger.info('Pagamento manual confirmado', { comandaId, metodoPagamento, total });
         return comandaAtualizada;
     }
+
 }
 
 export const comandaService = new ComandaService();

@@ -3,13 +3,16 @@ import { api } from './api';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type StatusPedido =
-    | 'criado'
+    | 'recebido'
     | 'aguardando_pagamento'
     | 'pago'
+    | 'confirmado'
     | 'em_preparo'
     | 'pronto'
+    | 'saiu_para_entrega'
     | 'entregue'
-    | 'cancelado';
+    | 'cancelado'
+    | 'recusado';
 
 export interface ItemPedidoDto {
     produtoId: string;

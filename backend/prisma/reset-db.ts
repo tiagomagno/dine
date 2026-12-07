@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcryptjs';
 
 /**
@@ -7,7 +8,8 @@ import bcrypt from 'bcryptjs';
  * Uso: npx tsx prisma/reset-db.ts
  */
 
-const prisma = new PrismaClient();
+const adapter = new PrismaPg(process.env.DATABASE_URL as string);
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
     console.log('🗑️  Iniciando limpeza total da base de dados...\n');

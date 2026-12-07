@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { uploadMiddleware } from '../middlewares/upload.middleware.js';
+import { uploadMiddleware, validateMagicBytes } from '../middlewares/upload.middleware.js';
 import { authMiddleware, adminMiddleware } from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -14,6 +14,7 @@ router.post(
     authMiddleware,
     adminMiddleware,
     uploadMiddleware.single('file'),
+    validateMagicBytes,
     (req: Request, res: Response): void => {
         try {
             if (!req.file) {
@@ -21,12 +22,15 @@ router.post(
                 return;
             }
 
-            // A URL para acessar a imagem será '/uploads/nome_do_arquivo'
-            const relativeUrl = `/uploads/${req.file.filename}`;
+            // URL absoluta: a imagem é servida pelo backend (/uploads), mas
+            // exibida no site (outra origem) e validada como URL no cadastro
+            // de produto — um caminho relativo quebrava os dois.
+            const base = (process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+            const url = `${base}/uploads/${req.file.filename}`;
 
             res.status(200).json({
                 message: 'Upload concluído com sucesso',
-                url: relativeUrl
+                url,
             });
         } catch (error) {
             console.error('Erro no upload de imagem:', error);

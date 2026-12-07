@@ -119,14 +119,14 @@ export default function CanaisPage() {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Globe className="w-7 h-7 text-[#FF5C01]" /> Canais de Venda</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Globe className="w-7 h-7 text-[#e9463c]" /> Canais de Venda</h1>
                     <p className="text-gray-500 text-sm mt-0.5">Receba pedidos de WhatsApp, iFood, site próprio e outros canais</p>
                 </div>
                 <div className="flex gap-3">
                     <button onClick={carregar} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium">
                         <RefreshCw className="w-4 h-4" />
                     </button>
-                    <button onClick={() => setShowModal(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] text-sm shadow-sm">
+                    <button onClick={() => setShowModal(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] text-sm shadow-sm">
                         <Plus className="w-4 h-4" /> Novo Canal
                     </button>
                 </div>
@@ -181,7 +181,7 @@ export default function CanaisPage() {
                                     <p className="text-xs font-semibold text-gray-500 mb-1.5">WEBHOOK URL</p>
                                     <div className="flex items-center gap-2">
                                         <code className="text-xs text-gray-700 flex-1 truncate font-mono">{webhookUrl}</code>
-                                        <button onClick={() => copiarWebhookUrl(canal.id)} className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-500 hover:text-[#FF5C01] hover:border-[#FF5C01] transition-colors flex-shrink-0">
+                                        <button onClick={() => copiarWebhookUrl(canal.id)} className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-500 hover:text-[#e9463c] hover:border-[#e9463c] transition-colors flex-shrink-0">
                                             <Copy className="w-3.5 h-3.5" />
                                         </button>
                                     </div>
@@ -191,7 +191,7 @@ export default function CanaisPage() {
                                     <span className="text-sm text-gray-500">
                                         {canal._count.pedidosExternos} pedido{canal._count.pedidosExternos !== 1 ? 's' : ''} recebido{canal._count.pedidosExternos !== 1 ? 's' : ''}
                                     </span>
-                                    <button onClick={() => verPedidos(canal)} className="text-sm text-[#FF5C01] hover:underline font-medium">
+                                    <button onClick={() => verPedidos(canal)} className="text-sm text-[#e9463c] hover:underline font-medium">
                                         Ver histórico
                                     </button>
                                 </div>
@@ -214,7 +214,7 @@ export default function CanaisPage() {
                                 <label className="block text-sm font-semibold text-gray-700 mb-1.5">Nome do canal *</label>
                                 <input value={form.nome} onChange={e => setForm(p => ({ ...p, nome: e.target.value }))}
                                     placeholder="Ex: WhatsApp Loja Centro, iFood Principal"
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                             </div>
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">Tipo de canal *</label>
@@ -222,7 +222,7 @@ export default function CanaisPage() {
                                     {TIPOS_CANAL.map(t => (
                                         <button type="button" key={t.val}
                                             onClick={() => setForm(p => ({ ...p, tipo: t.val }))}
-                                            className={`p-3 rounded-xl border-2 text-left transition-colors ${form.tipo === t.val ? 'border-[#FF5C01] bg-[#FF5C01]/5' : 'border-gray-200 hover:border-gray-300'}`}>
+                                            className={`p-3 rounded-xl border-2 text-left transition-colors ${form.tipo === t.val ? 'border-[#e9463c] bg-[#e9463c]/5' : 'border-gray-200 hover:border-gray-300'}`}>
                                             <p className="font-semibold text-sm text-gray-800">{t.label}</p>
                                             <p className="text-xs text-gray-400 mt-0.5">{t.desc}</p>
                                         </button>
@@ -233,12 +233,12 @@ export default function CanaisPage() {
                                 <label className="block text-sm font-semibold text-gray-700 mb-1.5">Secret do Webhook (opcional)</label>
                                 <input value={form.webhookSecret} onChange={e => setForm(p => ({ ...p, webhookSecret: e.target.value }))}
                                     placeholder="Para validação de assinatura do webhook"
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none font-mono text-sm" />
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none font-mono text-sm" />
                                 <p className="text-xs text-gray-400 mt-1">Se configurado, o sistema valida a assinatura HMAC dos payloads recebidos</p>
                             </div>
                             <div className="flex gap-3 pt-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50">Cancelar</button>
-                                <button type="submit" disabled={salvando} className="flex-1 py-2.5 bg-[#FF5C01] text-white rounded-xl font-bold hover:bg-[#e05101] disabled:opacity-70 flex items-center justify-center gap-2">
+                                <button type="submit" disabled={salvando} className="flex-1 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 flex items-center justify-center gap-2">
                                     {salvando ? <><Loader2 className="w-4 h-4 animate-spin" />Criando...</> : 'Criar Canal'}
                                 </button>
                             </div>
@@ -260,7 +260,7 @@ export default function CanaisPage() {
                         </div>
                         <div className="overflow-y-auto flex-1 p-5 space-y-3">
                             {carregandoPedidos ? (
-                                <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-[#FF5C01] border-t-transparent rounded-full animate-spin" /></div>
+                                <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-[#e9463c] border-t-transparent rounded-full animate-spin" /></div>
                             ) : pedidosExternos.length === 0 ? (
                                 <div className="text-center py-8 text-gray-400">
                                     <Globe className="w-10 h-10 mx-auto mb-2 opacity-30" />

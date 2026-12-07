@@ -20,12 +20,16 @@ export const listarComandasPendentes = asyncHandler(async (req: AuthRequest, res
         throw new BadRequestError('Estabelecimento não identificado');
     }
 
+    // ?situacao=pagas → comandas pagas hoje (aba "Pagas hoje" do caixa);
+    // padrão: em aberto (pagamento no final)
+    const pagas = req.query.situacao === 'pagas';
+    const inicioDoDia = new Date();
+    inicioDoDia.setHours(0, 0, 0, 0);
+
     const comandas = await prisma.comanda.findMany({
-        where: {
-            estabelecimentoId,
-            status: 'ativa',
-            formaPagamento: 'final',
-        },
+        where: pagas
+            ? { estabelecimentoId, status: { in: ['paga', 'finalizada'] }, updatedAt: { gte: inicioDoDia } }
+            : { estabelecimentoId, status: 'ativa', formaPagamento: 'final' },
         include: {
             mesaRelacao: true,
             GrupoMesa: {
@@ -44,7 +48,7 @@ export const listarComandasPendentes = asyncHandler(async (req: AuthRequest, res
                 },
             },
         },
-        orderBy: { createdAt: 'asc' },
+        orderBy: pagas ? { updatedAt: 'desc' } : { createdAt: 'asc' },
     });
 
     const comandasComTotal = comandas.map((comanda) => ({

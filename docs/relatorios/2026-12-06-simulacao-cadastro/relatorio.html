@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Relatório — Simulação de cadastro de empresa (Dine)</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+  :root {
+    --ink: #1c1917; --muted: #57534e; --line: #e7e5e4; --soft: #fafaf9;
+    --brand: #e9463c; --red: #b91c1c; --redbg: #fef2f2; --amber: #b45309; --amberbg: #fffbeb;
+    --green: #15803d; --greenbg: #f0fdf4; --blue: #1d4ed8; --bluebg: #eff6ff;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; letter-spacing: -0.3pt; }
+  h2 { font-size: 14pt; margin: 22pt 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  .muted { color: var(--muted); }
+  .cover { border-left: 6px solid var(--brand); padding: 4pt 0 4pt 14pt; margin-bottom: 14pt; }
+  .meta { display: grid; grid-template-columns: 120pt 1fr; gap: 2pt 10pt; font-size: 9.5pt; margin-top: 8pt; }
+  .meta b { color: var(--muted); font-weight: 600; }
+  .verdict { border: 1px solid var(--line); background: var(--soft); border-radius: 6pt; padding: 10pt 12pt; margin: 10pt 0; }
+  .verdict .tag { display: inline-block; font-weight: 700; font-size: 9pt; padding: 2pt 8pt; border-radius: 10pt; background: var(--amberbg); color: var(--amber); border: 1px solid #fcd34d; margin-bottom: 4pt; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8pt; margin: 10pt 0 4pt; }
+  .kpi { border: 1px solid var(--line); border-radius: 6pt; padding: 8pt; }
+  .kpi .n { font-size: 18pt; font-weight: 700; line-height: 1.1; }
+  .kpi .l { font-size: 8.5pt; color: var(--muted); }
+  .kpi.red .n { color: var(--red); } .kpi.amber .n { color: var(--amber); } .kpi.blue .n { color: var(--blue); } .kpi.green .n { color: var(--green); }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 6pt 0 8pt; }
+  th, td { text-align: left; vertical-align: top; padding: 5pt 6pt; border-bottom: 1px solid var(--line); }
+  th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4pt; color: var(--muted); border-bottom: 1.5px solid var(--ink); }
+  tr { break-inside: avoid; }
+  .st { font-weight: 700; white-space: nowrap; }
+  .ok { color: var(--green); } .warn { color: var(--amber); } .bad { color: var(--red); }
+  .item { border: 1px solid var(--line); border-left-width: 5px; border-radius: 4pt; padding: 8pt 10pt; margin: 8pt 0; break-inside: avoid; }
+  .item.b { border-left-color: var(--red); background: var(--redbg); }
+  .item.a { border-left-color: var(--amber); background: var(--amberbg); }
+  .item h4 { margin: 0 0 3pt; font-size: 10.5pt; }
+  .item .k { font-weight: 600; color: var(--muted); }
+  .item p { margin: 2pt 0; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: #f5f5f4; padding: 0 3pt; border-radius: 3pt; }
+  .pill { display: inline-block; font-size: 8pt; font-weight: 700; padding: 1pt 6pt; border-radius: 8pt; margin-left: 4pt; vertical-align: 1pt; }
+  .pill.reg { background: #fee2e2; color: var(--red); border: 1px solid #fca5a5; }
+  .figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; margin: 8pt 0; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 4pt; padding: 4pt; break-inside: avoid; }
+  figure img { width: 100%; display: block; border-radius: 2pt; }
+  figure.tall img { max-height: 250pt; object-fit: contain; background: #111; }
+  figcaption { font-size: 8.5pt; color: var(--muted); padding: 4pt 2pt 0; }
+  ol.steps li, ul li { margin-bottom: 3pt; }
+  .pb { break-before: page; }
+  .good { border: 1px solid #bbf7d0; background: var(--greenbg); border-radius: 6pt; padding: 8pt 12pt; }
+  .small { font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="muted small">Dine — Gestão Gastronômica · Relatório de simulação</div>
+  <h1>Simulação de cadastro de uma empresa</h1>
+  <div class="muted">Fluxo completo como um bar interessado na plataforma: do site até a conta paga</div>
+  <div class="meta">
+    <b>Data</b><span>06/12/2026</span>
+    <b>Ambiente</b><span>Local (site em <code>localhost:3000</code>, API em <code>localhost:3001</code>, PostgreSQL + Redis do Laragon), branch <code>feature/escopo-lancamento-mvp</code></span>
+    <b>Empresa simulada</b><span>“Boteco Simulacao” — responsável fictícia “Ana Simulacao”, e-mail de teste <code>@dine.test</code></span>
+    <b>Escopo</b><span>Landing → cadastro → assistente de configuração → cardápio → mesas/QR → cliente na mesa (celular) → cozinha/bar → garçom → caixa → dashboard</span>
+  </div>
+</div>
+
+<div class="verdict">
+  <span class="tag">CONCLUÍDO COM CONTORNOS</span>
+  <p><b>Foi possível chegar ao fim do fluxo</b> (comanda registrada como <b>paga</b> e os dois pedidos como <b>entregues</b>),
+  mas <b>apenas com contornos técnicos que uma empresa real não conseguiria fazer</b>: reiniciar a API para liberar o limite de requisições,
+  pular a tela do garçom (que quebra) e clicar em botões invisíveis no caixa. Sem esses contornos, o fluxo
+  <b>para na etapa do garçom</b> e, poucos minutos depois, <b>todos os painéis param de atualizar</b>.</p>
+</div>
+
+<div class="kpis">
+  <div class="kpi red"><div class="n">6</div><div class="l">Impedimentos (bloqueiam o uso real)</div></div>
+  <div class="kpi amber"><div class="n">11</div><div class="l">Problemas importantes</div></div>
+  <div class="kpi blue"><div class="n">33</div><div class="l">Melhorias de experiência</div></div>
+  <div class="kpi green"><div class="n">10</div><div class="l">Pontos que funcionaram bem</div></div>
+</div>
+
+<h2>1. Linha do tempo do fluxo</h2>
+<table>
+  <thead><tr><th style="width:24%">Etapa</th><th style="width:12%">Resultado</th><th>O que aconteceu</th></tr></thead>
+  <tbody>
+    <tr><td>Landing page</td><td class="st warn">Com ressalvas</td><td>Navegação ok. Promete recursos desligados ou inexistentes; formulário de contato não envia nada.</td></tr>
+    <tr><td>Criar conta</td><td class="st warn">Com ressalvas</td><td>Conta criada. Erro genérico com senha curta; sem confirmação de e-mail; conta criada antes do aceite dos termos.</td></tr>
+    <tr><td>Assistente (4 etapas)</td><td class="st warn">Com ressalvas</td><td>Concluído. CNPJ inválido aceito; mostra delivery; horários limitados; termos genéricos; nenhuma assinatura/trial criada.</td></tr>
+    <tr><td>Cardápio</td><td class="st warn">Com ressalvas</td><td>2 categorias e 2 produtos criados. Fotos aleatórias em produtos sem imagem; contraste baixo nos campos.</td></tr>
+    <tr><td>Mesas e QR Code</td><td class="st warn">Com ressalvas</td><td>2 mesas criadas. Link da loja gerado com o nome da pessoa (<code>/loja/ana-simulacao</code>).</td></tr>
+    <tr><td>Cliente na mesa (celular)</td><td class="st ok">Funcionou</td><td>Check-in, cardápio, observação e envio ok. Pedido pode ser enviado por toque acidental; cliente não vê status.</td></tr>
+    <tr><td>Garçom</td><td class="st bad">Bloqueado</td><td>A tela quebra com erro assim que existe um pedido.</td></tr>
+    <tr><td>Cozinha / Bar</td><td class="st bad">Bloqueado → contornado</td><td>Mostrava “0 pedidos” por excesso de requisições (429). Após reiniciar a API: aceitar → preparo → pronto → entregue funcionou.</td></tr>
+    <tr><td>Caixa</td><td class="st bad">Bloqueado → contornado</td><td>“Fechar Conta” e “Confirmar pagamento” invisíveis; registro manual de pagamento recusado (403). Pagamento concluído clicando no botão invisível.</td></tr>
+    <tr><td>Dashboard</td><td class="st warn">Inconsistente</td><td>“Hoje” mostra R$ 0 e 0 pedidos, enquanto o gráfico mostra R$ 40,90 hoje.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="pb">2. Impedimentos (bloqueiam uma empresa real)</h2>
+
+<div class="item b">
+  <h4>B1 — A tela do garçom quebra assim que existe um pedido</h4>
+  <p><span class="k">Sintoma:</span> erro em tela inteira “Cannot read properties of undefined (reading 'nome')”. O garçom não consegue ver comandas, aprovar pedidos nem fechar contas.</p>
+  <p><span class="k">Causa:</span> <code>backend/src/controllers/garcom.controller.ts</code> (<code>listarComandas</code>) devolve os itens sem os dados do produto (<code>include: { itens: true }</code>), e a tela (<code>app/(painel)/garcom/page.tsx:271</code>) lê <code>i.produto.nome</code>.</p>
+  <p><span class="k">Correção:</span> incluir o produto nos itens (<code>itens: { include: { produto: true } }</code>) e proteger a tela contra item sem produto.</p>
+</div>
+
+<div class="item b">
+  <h4>B2 — Limite de requisições trava todos os painéis em minutos</h4>
+  <p><span class="k">Sintoma:</span> a cozinha mostrou “0 pedidos” e “Nenhum pedido aguardando” enquanto o menu indicava 1 pedido. A API respondia <b>429 Too Many Requests</b> e a tela não exibia erro algum.</p>
+  <p><span class="k">Causa:</span> limite global de <b>150 requisições / 15 min por IP</b> (<code>backend/src/app.ts</code>). Uma única tela de cozinha consulta a API a cada 10 s, mais 3 contadores do menu a cada 20 s ≈ <b>225 requisições / 15 min</b>. Num restaurante, cozinha, bar, garçom, caixa e os celulares dos clientes no Wi-Fi saem pelo <b>mesmo IP</b>.</p>
+  <p><span class="k">Correção:</span> limitar por usuário/token (não por IP) e com teto bem maior nas rotas autenticadas; manter limite rígido só em login/cadastro; usar o Socket.io (já existente) no lugar das consultas periódicas; mostrar aviso quando a API falhar em vez de “0 pedidos”.</p>
+</div>
+
+<div class="item b">
+  <h4>B3 — Botões e valores do caixa estão invisíveis</h4>
+  <p><span class="k">Sintoma:</span> “Fechar Conta”, “Confirmar pagamento”, o total da conta e as quantidades aparecem brancos sobre branco. Um operador não encontra como fechar a conta.</p>
+  <p><span class="k">Causa:</span> <code>app/(painel)/caixa/page.tsx</code> usa classes <code>bg-primary-500</code>/<code>primary-600</code>, mas o tema do Tailwind só define a cor <code>primary</code> (sem escala). As classes não geram CSS.</p>
+  <p><span class="k">Correção:</span> trocar para <code>bg-primary</code> (ou definir a escala <code>primary-50…900</code> no <code>tailwind.config.js</code>).</p>
+</div>
+
+<div class="item b">
+  <h4>B4 — Registro manual de pagamento no caixa é recusado <span class="pill reg">REGRESSÃO DE HOJE</span></h4>
+  <p><span class="k">Sintoma:</span> no “Histórico de Pagamentos”, os botões PIX / Dinheiro / Cartão não fazem nada (sem mensagem). A API responde <b>403</b>.</p>
+  <p><span class="k">Causa:</span> a tela usa <code>/api/transacoes</code>, que foi colocada atrás da flag <code>pagamentos_online</code> (desligada) na mudança de escopo feita hoje (commit <code>9fc4339</code>). O registro <i>manual</i> de pagamento na casa é núcleo e não deveria depender dessa flag.</p>
+  <p><span class="k">Correção:</span> tirar <code>/api/transacoes</code> da flag (deixando só webhooks/gateway atrás dela) ou fazer o caixa usar a rota <code>/api/caixa/comandas/:id/pagar</code>, que funciona.</p>
+</div>
+
+<div class="item b">
+  <h4>B5 — Nenhuma assinatura ou período de teste é criado</h4>
+  <p><span class="k">Sintoma:</span> o site promete “15 dias grátis”, mas o estabelecimento criado ficou <b>sem registro de assinatura</b>. Não há plano escolhido, data de fim do teste ou qualquer limite.</p>
+  <p><span class="k">Impacto:</span> quando a cobrança (Asaas/Mercado Pago) entrar, não haverá base para trial, bloqueio ou cobrança das contas já criadas.</p>
+  <p><span class="k">Correção:</span> criar a <code>Assinatura</code> em <code>trialing</code> com <code>trialEndsAt</code> no fim do cadastro e exibir o status no painel, mesmo antes do gateway.</p>
+</div>
+
+<div class="item b">
+  <h4>B6 — Redis obrigatório para qualquer tela logada</h4>
+  <p>Sem Redis, todas as rotas autenticadas ficam esperando para sempre (checagem da blacklist de tokens). Já documentado em <code>docs/ESTADO.md</code>; confirmar <code>REDIS_URL</code> na produção (Coolify) antes de publicar.</p>
+</div>
+
+<div class="figs">
+  <figure><img src="img/09-garcom-erro.jpg"><figcaption>B1 — tela do garçom quebrada.</figcaption></figure>
+  <figure><img src="img/10-cozinha-vazia.jpg"><figcaption>B2 — cozinha mostra 0 pedidos (API em 429) enquanto o menu indica 1.</figcaption></figure>
+  <figure><img src="img/12-caixa-botao-invisivel.jpg"><figcaption>B3 — card do caixa: total e botão “Fechar Conta” invisíveis.</figcaption></figure>
+  <figure><img src="img/13-fechar-conta.jpg"><figcaption>B3 — janela de fechamento sem total e sem botão de confirmar visíveis.</figcaption></figure>
+</div>
+
+<h2 class="pb">3. Problemas importantes</h2>
+
+<div class="item a">
+  <h4>A1 — Link da loja (e QR Codes) gerado com o nome da pessoa</h4>
+  <p>O campo “Nome completo” do cadastro é salvo como nome do estabelecimento e gera o link. O assistente depois troca o nome para “Boteco Simulacao”, mas o link continua <code>/loja/ana-simulacao</code>. Como o QR de cada mesa contém esse link, <b>trocar o slug depois invalida todos os QR impressos</b>.
+  <br><span class="k">Correção:</span> pedir o nome do estabelecimento no cadastro (ou gerar o slug só ao final do assistente) e permitir editar o slug antes de imprimir os QR; considerar QR por ID estável.</p>
+</div>
+
+<div class="item a">
+  <h4>A2 — Pedido do cliente pode ser enviado por toque acidental</h4>
+  <p>“Confirmar Pedido” abre exatamente onde fica o botão “Ver Carrinho”. Um toque duplo envia o pedido sem revisão nem confirmação (aconteceu na simulação: o chope foi enviado sozinho).
+  <br><span class="k">Correção:</span> posição diferente, pequeno atraso para habilitar o botão ou confirmação “Enviar 1 item para a cozinha?”.</p>
+</div>
+
+<div class="item a">
+  <h4>A3 — Cliente não acompanha o pedido nem consegue chamar o garçom</h4>
+  <p>Após enviar, o cliente só vê o total da comanda. Não aparece “recebido / em preparo / pronto”, nem botão “Chamar garçom” ou “Pedir a conta”.</p>
+</div>
+
+<div class="item a">
+  <h4>A4 — Dashboard “Hoje” zerado com vendas no dia</h4>
+  <p>Receita Total e Total de Pedidos de “Hoje” mostraram R$ 0 / 0, enquanto “Faturamento — últimos 7 dias” e “Pedidos recentes” mostravam R$ 40,90 e 2 pedidos de hoje. Provável recorte de data/fuso (UTC × horário local).</p>
+</div>
+
+<div class="item a">
+  <h4>A5 — Formulário de contato da landing é falso</h4>
+  <p>“Enviar Mensagem” só mostra um alerta de sucesso após 1 s (<code>app/page.tsx</code>, <code>handleContato</code>); nada é enviado ou gravado. Leads de interessados são perdidos.</p>
+</div>
+
+<div class="item a">
+  <h4>A6 — Landing promete o que o lançamento não entrega</h4>
+  <p>Anuncia delivery integrado, CRM/cupons/automações, “Pagamento via Pix e Cartão”, “PCI-DSS compliant”, “4,9★ avaliação média”, “Suporte 24/7”, “+55% giro de mesa” e “&lt; 24h para entrar no ar”. Vários estão desligados ou não existem — risco de propaganda enganosa e de cancelamento.</p>
+</div>
+
+<div class="item a">
+  <h4>A7 — Termos de uso genéricos e aceite fora de ordem</h4>
+  <p>Texto de exemplo sem preço, forma de cobrança, cancelamento, responsabilidades sobre dados dos clientes do bar etc. A conta é criada <b>antes</b> do aceite, mas o texto diz “ao criar uma conta você concorda”. Os links “Termos de Uso”/“Política de Privacidade” são botões sem página própria.</p>
+</div>
+
+<div class="item a">
+  <h4>A8 — CNPJ inválido aceito e sem confirmação de e-mail</h4>
+  <p><code>11.111.111/1111-11</code> foi aceito (sem verificar dígitos). O e-mail não é confirmado — qualquer endereço digitado vira conta ativa.</p>
+</div>
+
+<div class="item a">
+  <h4>A9 — Cozinha aceita pedido sem passar pelo garçom</h4>
+  <p>O fluxo desejado é “recebeu → garçom valida → produção”. Hoje a cozinha/bar aceita o pedido diretamente e também marca “Entregar”, sem avisar o garçom. Definir a regra: quem valida e quem entrega.</p>
+</div>
+
+<div class="item a">
+  <h4>A10 — Caixa sem recibo e sem controle de pagamento</h4>
+  <p>Fechar a conta não gera recibo/extrato (nem para imprimir, nem para o cliente). Não há campo de valor recebido, troco, divisão da conta ou pagamento parcial. Valores aparecem como “R$ 40.90” (ponto).</p>
+</div>
+
+<div class="item a">
+  <h4>A11 — Categoria “Sobremesas” exibida como “Cozinha”</h4>
+  <p>Na lista de categorias, o rótulo de destino só distingue Bar/Cozinha (<code>admin/produtos/page.tsx:1455</code>); uma categoria com destino Sobremesas aparece como “Cozinha”, embora os pedidos vão para a tela de Sobremesas.</p>
+</div>
+
+<div class="figs">
+  <figure class="tall"><img src="img/07-cliente-carrinho-whatsapp.jpg"><figcaption>Cliente: botão do WhatsApp cobre o total do carrinho.</figcaption></figure>
+  <figure class="tall"><img src="img/08-cliente-conta.jpg"><figcaption>Cliente: total da comanda e aviso de pagamento na casa (funcionando), sem status dos pedidos.</figcaption></figure>
+  <figure><img src="img/05-produtos-fotos.jpg"><figcaption>Produtos sem foto recebem imagens aleatórias (praia, cidade).</figcaption></figure>
+  <figure><img src="img/14-dashboard.jpg"><figcaption>A4 — “Hoje” zerado × gráfico com R$ 40,90 hoje.</figcaption></figure>
+</div>
+
+<h2 class="pb">4. Melhorias de experiência</h2>
+
+<h3>Cadastro e assistente</h3>
+<ul>
+  <li>Erro de senha curta aparece como “Dados de entrada inválidos”; mostrar a regra (mínimo 6 caracteres) e qual campo falhou.</li>
+  <li>Placeholder do e-mail parece um endereço real (<code>amelielaurent7622@gmail.com</code>) e o da senha parece senha já preenchida.</li>
+  <li>Botão de cadastro diz “Acessar Plataforma” — usar “Criar conta”.</li>
+  <li>O primeiro clique em “Começar Grátis” no meio da página só rolou a tela; foi preciso clicar de novo no topo.</li>
+  <li>Etapa Operação mostra “Delivery only”, “Aceita Delivery” e “Todos os canais” (módulo desligado) e o texto “configurar sua área de entrega”.</li>
+  <li>“Consumo Local” começa desligado e “Retirada” ligado — o caso principal (mesa com QR) deveria vir ligado.</li>
+  <li>Rótulo “Hotel/Hospedage” cortado.</li>
+  <li>Horário só em horas cheias, um bloco para segunda a sexta e sem opção “fechado” por dia (ex.: segunda).</li>
+  <li>CEP sem máscara após preenchido (<code>01310100</code>); a busca automática funcionou bem.</li>
+  <li>Tela final “Próximos passos” tem só um botão — falta roteiro: cadastrar cardápio → criar mesas → imprimir QR → testar um pedido.</li>
+  <li>Painel não mostra plano, dias de teste restantes nem progresso de configuração.</li>
+</ul>
+
+<h3>Cardápio e mesas</h3>
+<ul>
+  <li>Texto digitado nos campos fica cinza-claro, parecendo placeholder. Consequência real: a capacidade “4” já preenchida parecia exemplo, foi digitado “4” e a mesa ficou com <b>44 lugares</b> — aceito sem limite.</li>
+  <li>“Código” do produto obrigatório — atrapalha bares pequenos; poderia ser gerado automaticamente.</li>
+  <li>No cartão “Categorias”, os links “+ Adicionar” e “Ver lista” se sobrepõem ao título.</li>
+  <li>Editar/excluir categoria só aparece ao passar o mouse — difícil em tablet/celular.</li>
+  <li>Item sem descrição mostra “Sem descrição — clique em Editar…” e “— Unidades Disponíveis”.</li>
+  <li>Mesas são criadas uma a uma; falta “criar mesas 1 a 20” e “baixar/imprimir todos os QR”.</li>
+  <li>Cartões das mesas: ícones de ação estouram a borda e a capacidade não aparece.</li>
+  <li>Reservas: botões “Cancelar” e “Check-in” ativos sem nenhuma reserva selecionada.</li>
+  <li>Cabeçalho do painel: ícone do sino sobre a busca e nome do usuário cortado (“ulacao”).</li>
+</ul>
+
+<h3>Loja do cliente</h3>
+<ul>
+  <li>Topo mostra só “Mesa 1” — sem nome/logo do bar.</li>
+  <li>“45 min” (tempo de entrega) aparece para quem está na mesa.</li>
+  <li>Janela do item sem seletor de quantidade (só no carrinho).</li>
+  <li>Botão flutuante do WhatsApp cobre o valor no “Ver Carrinho”.</li>
+</ul>
+
+<h3>Cozinha, bar e caixa</h3>
+<ul>
+  <li>Em telas de ~800 px os cartões ficam espremidos: nome do item quebra palavra por palavra e “Recusar” sai cortado.</li>
+  <li>Dois toques para começar (“Aceitar” e “Iniciar Preparo”) — juntar em um.</li>
+  <li>Cabeçalho do KDS mostra “Dine” no lugar do nome do estabelecimento.</li>
+  <li>Contadores do menu (Cozinha 1 / Bar 1) não acompanham o estado real.</li>
+  <li>Caixa: telefone sem máscara; “Histórico de Pagamentos” depende de módulo desligado; botão do card só com ícone.</li>
+  <li>Cliente após pagamento: não recebe confirmação nem recibo.</li>
+</ul>
+
+<h3>Acessibilidade</h3>
+<ul>
+  <li>Checkboxes dos termos sem rótulo acessível (leitor de tela lê “on”).</li>
+  <li>Links do menu lateral sem nome acessível.</li>
+  <li>Contraste insuficiente em campos, totais e placeholders.</li>
+</ul>
+
+<h2>5. O que funcionou bem</h2>
+<div class="good">
+<ul>
+  <li>Cadastro inicial rápido (3 campos) e assistente em 4 etapas claro, com progresso lateral.</li>
+  <li>Busca automática de endereço pelo CEP.</li>
+  <li>Criação de categorias com destino (Bar/Cozinha) e roteamento correto: chope foi para o Bar, porção para a Cozinha.</li>
+  <li>QR da mesa abre a loja já identificando “Mesa 1”; check-in simples (nome + celular).</li>
+  <li>Loja do cliente limpa no celular, com abas por categoria e “Aberto até meia-noite”.</li>
+  <li>Observação do item (“Sem sal”) destacada no cartão da cozinha.</li>
+  <li>Kanban da cozinha/bar claro (Aguardando → Em preparo → Pronto) com cronômetro e cores de SLA.</li>
+  <li>Totais corretos em todas as telas (R$ 12,90 + R$ 28,00 = R$ 40,90).</li>
+  <li>Mensagem “O pagamento é feito no estabelecimento. Para fechar a conta, chame o garçom.” (escopo de lançamento) funcionando.</li>
+  <li>Janela de fechamento lista os itens consumidos; comanda termina como “paga” e pedidos como “entregue”.</li>
+</ul>
+</div>
+
+<h2 class="pb">6. Próximos passos recomendados (em ordem)</h2>
+<ol class="steps">
+  <li><b>Corrigir a regressão do caixa (B4)</b> — tirar <code>/api/transacoes</code> da flag <code>pagamentos_online</code>. Pequeno e urgente.</li>
+  <li><b>Corrigir a tela do garçom (B1)</b> — incluir o produto nos itens. Uma linha no backend.</li>
+  <li><b>Corrigir as cores do caixa (B3)</b> — <code>bg-primary-500</code> → <code>bg-primary</code> (ou definir a escala).</li>
+  <li><b>Ajustar o limite de requisições (B2)</b> — por usuário e com teto maior; mostrar erro em vez de “0 pedidos”.</li>
+  <li><b>Criar assinatura em teste no cadastro (B5)</b> e mostrar dias restantes no painel.</li>
+  <li><b>Corrigir o link da loja (A1)</b> antes de qualquer cliente imprimir QR Codes.</li>
+  <li>Confirmação antes de enviar pedido (A2) e status do pedido + “chamar garçom / pedir a conta” para o cliente (A3).</li>
+  <li>Definir a regra garçom × cozinha (A9) e o recibo de fechamento (A10).</li>
+  <li>Revisar landing (A6), termos (A7) e formulário de contato (A5) antes de divulgar.</li>
+  <li>Rodada de ajustes visuais (seção 4): contraste, cartões do KDS, ícones das mesas, botão do WhatsApp.</li>
+</ol>
+
+<h2>7. Limitações desta simulação</h2>
+<ul class="small">
+  <li>Feita no navegador embutido do Claude, em ambiente local; celular simulado (375×812). Não foi testado em aparelho real nem com leitura de QR pela câmera.</li>
+  <li>Não foram testados: download/impressão dos QR (geraria arquivo no computador), login social (Google/Microsoft), recuperação de senha, reservas, fila de espera, usuários de equipe (garçom/cozinha com login próprio), vários clientes na mesma mesa, troca de mesa e operação offline.</li>
+  <li>Para concluir, a API local foi reiniciada uma vez (para zerar o limite de requisições) e botões invisíveis do caixa foram acionados diretamente — ações fora do alcance de um usuário comum.</li>
+  <li>Dados criados no banco local: conta <code>empresa.simulacao.1206@dine.test</code> (senha em <code>tmp/conta-teste-simulacao.txt</code>, fora do git), estabelecimento “Boteco Simulacao” (<code>/loja/ana-simulacao</code>), 2 categorias, 2 produtos, mesas 1 (capacidade 44) e 2, uma comanda paga.</li>
+</ul>
+
+</body>
+</html>

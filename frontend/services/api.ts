@@ -3,13 +3,22 @@
  * Todos os services devem usar esta instância para garantir
  * baseURL consistente e injeção automática do token JWT.
  */
-import Cookies from 'js-cookie';
-
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
 type FetchOptions = RequestInit & {
     skipAuth?: boolean;
 };
+
+/** Erro de API com o status HTTP anexado — permite distinguir 401 (sessão
+ * inválida de verdade) de falhas transitórias (429, 5xx, rede) nos callers. */
+export class ApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+    }
+}
 
 async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
     const { skipAuth = false, ...fetchOptions } = options;
@@ -20,7 +29,7 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
     };
 
     if (!skipAuth && typeof window !== 'undefined') {
-        const token = Cookies.get('token');
+        const token = localStorage.getItem('token');
         if (token) {
             headers['Authorization'] = `Bearer ${token}`;
         }
@@ -33,7 +42,7 @@ async function apiFetch<T>(endpoint: string, options: FetchOptions = {}): Promis
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: 'Erro desconhecido' }));
-        throw new Error(errorData.error || errorData.message || `Erro HTTP ${response.status}`);
+        throw new ApiError(errorData.error || errorData.message || `Erro HTTP ${response.status}`, response.status);
     }
 
     // Respostas 204 (No Content) não têm corpo

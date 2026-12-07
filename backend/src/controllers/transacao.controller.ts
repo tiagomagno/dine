@@ -37,49 +37,46 @@ export const webhook = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { provedor } = req.params;
     const body = req.body;
 
-    // Normaliza payload dos principais gateways
-    let providerId: string | undefined;
+    // IMPORTANTE: só processamos provedores cujo status é verificado de forma
+    // segura (nunca confiando cegamente no corpo do webhook, que qualquer um
+    // pode forjar). Hoje só existe adapter/verificação real para Mercado Pago.
+    // Ao integrar um novo provedor (Pagar.me, Stripe, etc.), é obrigatório
+    // implementar verificação de assinatura (HMAC / Stripe-Signature) ANTES de
+    // adicionar o branch aqui — nunca reative "confiar no status do body".
+    if (provedor !== 'mercadopago') {
+        logger.warn('Webhook recebido para provedor sem verificação implementada — ignorado', { provedor });
+        res.status(200).json({ processado: false, motivo: 'Provedor não suportado' });
+        return;
+    }
+
+    // O Mercado Pago só avisa "algo mudou" no corpo do webhook — o status oficial
+    // sempre é obtido consultando a API de pagamentos, nunca confiando no payload recebido.
+    const providerId = body?.data?.id ?? (req.query['data.id'] as string | undefined) ?? body?.id;
     let status: string | undefined;
 
-    if (provedor === 'mercadopago') {
-        // O Mercado Pago só avisa "algo mudou" no corpo do webhook — o status oficial
-        // sempre é obtido consultando a API de pagamentos, nunca confiando no payload recebido.
-        providerId = body?.data?.id ?? (req.query['data.id'] as string | undefined) ?? body?.id;
+    if (providerId) {
+        try {
+            const transacao = await prisma.transacao.findFirst({
+                where: { providerId: String(providerId), provedor: 'mercadopago' },
+                include: { comanda: true },
+            });
 
-        if (providerId) {
-            try {
-                const transacao = await prisma.transacao.findFirst({
-                    where: { providerId: String(providerId), provedor: 'mercadopago' },
-                    include: { comanda: true },
+            if (transacao) {
+                const credencial = await prisma.credencialGateway.findFirst({
+                    where: { estabelecimentoId: transacao.comanda.estabelecimentoId, provedor: 'mercadopago', ativo: true },
                 });
 
-                if (transacao) {
-                    const credencial = await prisma.credencialGateway.findFirst({
-                        where: { estabelecimentoId: transacao.comanda.estabelecimentoId, provedor: 'mercadopago', ativo: true },
+                if (credencial?.secretKey) {
+                    const consulta = await mercadoPagoAdapter.consultarPagamento(String(providerId), {
+                        publicKey: credencial.publicKey,
+                        secretKey: decrypt(credencial.secretKey),
                     });
-
-                    if (credencial?.secretKey) {
-                        const consulta = await mercadoPagoAdapter.consultarPagamento(String(providerId), {
-                            publicKey: credencial.publicKey,
-                            secretKey: decrypt(credencial.secretKey),
-                        });
-                        status = consulta.status;
-                    }
+                    status = consulta.status;
                 }
-            } catch (error) {
-                logger.warn('Falha ao consultar pagamento no Mercado Pago via webhook', { providerId });
             }
+        } catch (error) {
+            logger.warn('Falha ao consultar pagamento no Mercado Pago via webhook', { providerId });
         }
-    } else if (provedor === 'pagarme') {
-        providerId = body?.id;
-        status = body?.status;
-    } else if (provedor === 'stripe') {
-        const obj = body?.data?.object;
-        providerId = obj?.id ?? body?.id;
-        status = obj?.status ?? body?.type?.split('.')?.[2];
-    } else {
-        providerId = body?.id ?? body?.transaction_id ?? body?.providerId;
-        status = body?.status;
     }
 
     if (!providerId || !status) {

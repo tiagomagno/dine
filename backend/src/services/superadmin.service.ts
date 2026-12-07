@@ -21,7 +21,7 @@ export class SuperAdminService {
         ] = await Promise.all([
             prisma.estabelecimento.count(),
             prisma.estabelecimento.count({ where: { ativo: true } }),
-            prisma.usuario.count({ where: { tipo: { not: 'superadmin' } } }),
+            prisma.usuario.count({ where: { isSuperAdmin: false } }),
             prisma.pedido.count({
                 where: {
                     createdAt: {
@@ -138,7 +138,9 @@ export class SuperAdminService {
             include: {
                 usuarios: {
                     where: { tipo: 'admin' },
-                    select: { id: true, nome: true, email: true, ativo: true, ultimoAcesso: true, createdAt: true },
+                    select: {
+                        usuario: { select: { id: true, nome: true, email: true, ativo: true, ultimoAcesso: true, createdAt: true } }
+                    },
                 },
                 _count: {
                     select: {
@@ -231,12 +233,16 @@ export class SuperAdminService {
         const senhaHash = await bcrypt.hash(data.adminSenha, 10);
         const admin = await prisma.usuario.create({
             data: {
-                estabelecimentoId: estabelecimento.id,
                 nome: data.adminNome,
                 email: data.adminEmail,
                 senhaHash,
-                tipo: 'admin',
                 ativo: true,
+                estabelecimentos: {
+                    create: {
+                        estabelecimentoId: estabelecimento.id,
+                        tipo: 'admin'
+                    }
+                }
             },
         });
 
@@ -300,7 +306,10 @@ export class SuperAdminService {
         const skip = (page - 1) * limit;
 
         const where: any = {
-            tipo: { in: ['admin', 'superadmin'] },
+            OR: [
+                { isSuperAdmin: true },
+                { estabelecimentos: { some: { tipo: 'admin' } } }
+            ]
         };
 
         if (params.busca) {
@@ -320,12 +329,12 @@ export class SuperAdminService {
                     id: true,
                     nome: true,
                     email: true,
-                    tipo: true,
-                    ativo: true,
-                    ultimoAcesso: true,
-                    createdAt: true,
-                    estabelecimento: {
-                        select: { id: true, nome: true, cidade: true },
+                    isSuperAdmin: true,
+                    estabelecimentos: {
+                        select: {
+                            tipo: true,
+                            estabelecimento: { select: { id: true, nome: true, cidade: true } }
+                        }
                     },
                 },
             }),
@@ -356,14 +365,13 @@ export class SuperAdminService {
                 nome: data.nome,
                 email: data.email,
                 senhaHash,
-                tipo: 'superadmin',
                 ativo: true,
-                estabelecimentoId: null,
+                isSuperAdmin: true,
             },
         });
 
         logger.info('SuperAdmin criado', { id: usuario.id });
-        return { id: usuario.id, nome: usuario.nome, email: usuario.email, tipo: usuario.tipo };
+        return { id: usuario.id, nome: usuario.nome, email: usuario.email, tipo: 'superadmin' };
     }
 }
 

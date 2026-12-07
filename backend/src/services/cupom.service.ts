@@ -15,7 +15,7 @@ export class CupomService {
      * Valida um cupom contra o total do pedido.
      * Retorna o valor de desconto calculado.
      */
-    async validar(estabelecimentoId: string, codigo: string, total: number): Promise<ValidarCupomResult> {
+    async validar(estabelecimentoId: string, codigo: string, total: number, taxaEntrega: number = 0): Promise<ValidarCupomResult> {
         const cupom = await prisma.cupom.findUnique({
             where: { estabelecimentoId_codigo: { estabelecimentoId, codigo: codigo.toUpperCase() } },
         });
@@ -31,10 +31,16 @@ export class CupomService {
         }
 
         let desconto = 0;
+        let mensagem = '';
         if (cupom.tipo === 'percentual') {
             desconto = (total * Number(cupom.valor)) / 100;
+            mensagem = `${Number(cupom.valor)}% de desconto aplicado`;
+        } else if (cupom.tipo === 'frete_gratis') {
+            desconto = taxaEntrega;
+            mensagem = taxaEntrega > 0 ? 'Frete grátis aplicado!' : 'Cupom de frete grátis aplicado (sem taxa de entrega neste pedido)';
         } else {
             desconto = Math.min(Number(cupom.valor), total);
+            mensagem = `R$ ${desconto.toFixed(2)} de desconto aplicado`;
         }
 
         return {
@@ -42,9 +48,7 @@ export class CupomService {
             cupomId: cupom.id,
             desconto: parseFloat(desconto.toFixed(2)),
             tipo: cupom.tipo,
-            mensagem: cupom.tipo === 'percentual'
-                ? `${Number(cupom.valor)}% de desconto aplicado`
-                : `R$ ${desconto.toFixed(2)} de desconto aplicado`,
+            mensagem,
         };
     }
 
@@ -75,7 +79,7 @@ export class CupomService {
     }
 
     async criar(estabelecimentoId: string, data: {
-        codigo: string; descricao?: string; tipo: 'percentual' | 'fixo'; valor: number;
+        codigo: string; descricao?: string; tipo: 'percentual' | 'fixo' | 'frete_gratis'; valor: number;
         valorMinimo?: number; usoMaximo?: number; dataInicio?: string; dataFim?: string;
     }) {
         return prisma.cupom.create({
@@ -94,7 +98,7 @@ export class CupomService {
     }
 
     async atualizar(id: string, estabelecimentoId: string, data: Partial<{
-        descricao: string; tipo: 'percentual' | 'fixo'; valor: number;
+        descricao: string; tipo: 'percentual' | 'fixo' | 'frete_gratis'; valor: number;
         valorMinimo: number; usoMaximo: number; ativo: boolean;
         dataInicio: string; dataFim: string;
     }>) {

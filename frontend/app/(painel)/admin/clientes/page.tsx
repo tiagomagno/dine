@@ -104,7 +104,7 @@ export default function ClientesPage() {
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Users className="w-7 h-7 text-[#FF5C01]" /> CRM — Clientes</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Users className="w-7 h-7 text-[#e9463c]" /> CRM — Clientes</h1>
                     <p className="text-gray-500 text-sm mt-0.5">Visão completa da sua base de clientes e estratégias de retenção</p>
                 </div>
                 <div className="flex gap-3">
@@ -112,7 +112,7 @@ export default function ClientesPage() {
                         <RefreshCw className="w-4 h-4" /> Atualizar
                     </button>
                     {clientes.length > 0 && (
-                        <button onClick={() => setShowCampanha(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] text-sm shadow-sm">
+                        <button onClick={() => setShowCampanha(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] text-sm shadow-sm">
                             <Send className="w-4 h-4" /> Enviar Campanha
                         </button>
                     )}
@@ -154,7 +154,7 @@ export default function ClientesPage() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input value={busca} onChange={e => setBusca(e.target.value)}
                         placeholder="Buscar por nome ou telefone..."
-                        className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                        className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                 </div>
             </div>
 
@@ -234,7 +234,7 @@ export default function ClientesPage() {
                                     value={campanha.cupomTemplate}
                                     onChange={e => setCampanha(p => ({ ...p, cupomTemplate: e.target.value.toUpperCase() }))}
                                     placeholder="Ex: VOLTA10"
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                 />
                                 <p className="text-xs text-gray-400 mt-1">O sistema gera um cupom único para cada cliente baseado neste template</p>
                             </div>
@@ -244,7 +244,7 @@ export default function ClientesPage() {
                                     type="number" min="1" max="90"
                                     value={campanha.diasValidade}
                                     onChange={e => setCampanha(p => ({ ...p, diasValidade: parseInt(e.target.value) || 7 }))}
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none"
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none"
                                 />
                             </div>
                             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-700">
@@ -254,7 +254,7 @@ export default function ClientesPage() {
                                 <button onClick={() => setShowCampanha(false)} className="flex-1 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50">
                                     Cancelar
                                 </button>
-                                <button onClick={enviarCampanha} disabled={enviando} className="flex-1 py-2.5 bg-[#FF5C01] text-white rounded-xl font-bold hover:bg-[#e05101] disabled:opacity-70 flex items-center justify-center gap-2">
+                                <button onClick={enviarCampanha} disabled={enviando} className="flex-1 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 flex items-center justify-center gap-2">
                                     {enviando ? <><Loader2 className="w-4 h-4 animate-spin" />Gerando...</> : `Criar ${clientes.length} Cupons`}
                                 </button>
                             </div>

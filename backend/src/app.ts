@@ -1,11 +1,14 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { logger } from './utils/logger.js';
 import routes from './routes/index.js';
 import { setIO } from './config/socket.js';
+import prisma from './config/database.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 
 // Carregar variáveis de ambiente
@@ -32,6 +35,46 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Segurança: Proteção de headers
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" } // Permite carregar imagens de uploads
+}));
+
+// Atrás de proxy reverso (Traefik no Coolify), o IP real do cliente vem no
+// X-Forwarded-For. Sem isso, todo mundo compartilha o IP do proxy e um único
+// limite de requisições. Em produção: TRUST_PROXY=1 (um proxy na frente).
+if (process.env.TRUST_PROXY) {
+    const valor = process.env.TRUST_PROXY;
+    app.set('trust proxy', /^\d+$/.test(valor) ? Number(valor) : valor === 'true');
+}
+
+// Segurança: Rate Limiting
+// O painel faz polling (dashboard, badges, KDS) e um restaurante inteiro
+// pode sair pelo mesmo IP (Wi-Fi da casa) — 150/15min derrubava o painel
+// em poucos minutos. O limite geral é alto; o login tem limite próprio,
+// mais estrito, contra força bruta.
+const QUINZE_MIN = 15 * 60 * 1000;
+const apiLimiter = rateLimit({
+    windowMs: QUINZE_MIN,
+    max: Number(process.env.RATE_LIMIT_MAX) || 3000, // por IP, a cada 15 min
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas requisições detectadas, tente novamente em 15 minutos.' }
+});
+
+const loginLimiter = rateLimit({
+    windowMs: QUINZE_MIN,
+    max: Number(process.env.RATE_LIMIT_LOGIN_MAX) || 20, // tentativas falhas por IP
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas tentativas de login. Tente novamente em 15 minutos.' }
+});
+
+// Aplicar Rate Limiter em todas as rotas da API
+app.use('/api', apiLimiter);
+app.use(['/api/auth/login', '/api/auth/forgot-password'], loginLimiter);
 
 // Servir arquivos estáticos (uploads)
 app.use('/uploads', express.static('uploads'));
@@ -71,6 +114,18 @@ io.on('connection', (socket) => {
     socket.on('leave:estabelecimento', (estabelecimentoId: string) => {
         socket.leave(`estabelecimento:${estabelecimentoId}`);
         logger.debug('Socket saiu da sala', { socketId: socket.id, estabelecimentoId });
+    });
+
+    // Loja do cliente: acompanha só a própria comanda. Precisa do código
+    // (o mesmo que dá acesso à comanda na rota pública); a sala usa o id.
+    socket.on('join:comanda', async (codigo: unknown) => {
+        if (typeof codigo !== 'string' || !/^[A-Z0-9]{4,12}$/i.test(codigo)) return;
+        try {
+            const comanda = await prisma.comanda.findUnique({ where: { codigo: codigo.toUpperCase() }, select: { id: true } });
+            if (comanda) socket.join(`comanda:${comanda.id}`);
+        } catch (error) {
+            logger.warn('Falha ao entrar na sala da comanda', { socketId: socket.id });
+        }
     });
 
     socket.on('disconnect', () => {

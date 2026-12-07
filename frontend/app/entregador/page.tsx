@@ -133,7 +133,7 @@ export default function EntregadorPage() {
 
     if (loading) return (
         <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-            <div className="text-center"><Loader2 className="w-10 h-10 text-[#FF5C01] animate-spin mx-auto mb-3" /><p className="text-gray-500">Carregando...</p></div>
+            <div className="text-center"><Loader2 className="w-10 h-10 text-[#e9463c] animate-spin mx-auto mb-3" /><p className="text-gray-500">Carregando...</p></div>
         </div>
     );
 
@@ -142,7 +142,7 @@ export default function EntregadorPage() {
             {/* Header */}
             <div className="bg-white shadow-sm px-4 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <Truck className="w-7 h-7 text-[#FF5C01]" />
+                    <Truck className="w-7 h-7 text-[#e9463c]" />
                     <h1 className="text-xl font-bold text-gray-900">Dine — Entregador</h1>
                 </div>
                 <button onClick={carregarCorridas} className="p-2 rounded-full bg-gray-100 hover:bg-gray-200">

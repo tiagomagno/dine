@@ -14,6 +14,27 @@ const router = Router();
 router.post('/login', validate(loginSchema), authController.login);
 
 /**
+ * @route POST /api/auth/logout
+ * @desc Logout de usuário
+ * @access Private
+ */
+router.post('/logout', authMiddleware as any, authController.logout as any);
+
+/**
+ * @route GET /api/auth/oauth/:provider
+ * @desc Inicia o login social (Google/Microsoft), redireciona ao provedor
+ * @access Public
+ */
+router.get('/oauth/:provider', authController.oauthRedirect);
+
+/**
+ * @route GET /api/auth/oauth/:provider/callback
+ * @desc Callback do provedor OAuth, troca o code e redireciona ao frontend com o token
+ * @access Public
+ */
+router.get('/oauth/:provider/callback', authController.oauthCallback);
+
+/**
  * @route POST /api/auth/register
  * @desc Criar novo usuário admin
  * @access Public (primeiro acesso)

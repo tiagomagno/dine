@@ -1,0 +1,125 @@
+{
+  "runId": "dine-checkout-loja-publica-msnluj7t",
+  "feature": "checkout-loja-publica",
+  "agent": "claude",
+  "modo": "sequencial",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-08-10 19:08",
+  "branchTrabalho": "spec/checkout-loja-publica",
+  "baseDir": ".spec/features/checkout-loja-publica",
+  "specDir": ".spec",
+  "repoName": "dine",
+  "logsDir": "../onp-worktrees/dine-checkout-loja-publica-logs",
+  "ondas": [],
+  "faixas": [],
+  "sequenciais": [
+    {
+      "id": "T-023",
+      "titulo": "Redirecionar mesa para acompanhamento após finalizar pedido",
+      "modelo": "claude-sonnet-5",
+      "esforco": "low",
+      "arquivos": [
+        "frontend/app/loja/[slug]/page.tsx"
+      ],
+      "refs": [
+        "US-042",
+        "AC-069"
+      ]
+    },
+    {
+      "id": "T-024",
+      "titulo": "Backend: expor `gatewayConfigurado` nos endpoints públicos de estabelecimento",
+      "modelo": "claude-sonnet-5",
+      "esforco": "low",
+      "arquivos": [
+        "backend/src/routes/cardapio.routes.ts"
+      ],
+      "refs": [
+        "AC-077",
+        "AC-081",
+        "AC-084"
+      ]
+    },
+    {
+      "id": "T-025",
+      "titulo": "Cupom de desconto no checkout de delivery",
+      "modelo": "claude-sonnet-5",
+      "esforco": "medium",
+      "arquivos": [
+        "frontend/app/pedido/delivery/page.tsx"
+      ],
+      "refs": [
+        "US-043",
+        "AC-070",
+        "AC-071"
+      ]
+    },
+    {
+      "id": "T-026",
+      "titulo": "Login/criar conta obrigatórios no checkout de delivery",
+      "modelo": "claude-sonnet-5",
+      "esforco": "high",
+      "arquivos": [
+        "frontend/app/pedido/delivery/page.tsx"
+      ],
+      "refs": [
+        "US-044",
+        "AC-072",
+        "AC-073",
+        "AC-074"
+      ]
+    },
+    {
+      "id": "T-027",
+      "titulo": "Login opcional no check-in da mesa",
+      "modelo": "claude-sonnet-5",
+      "esforco": "medium",
+      "arquivos": [
+        "frontend/app/loja/[slug]/page.tsx"
+      ],
+      "refs": [
+        "US-045",
+        "AC-075",
+        "AC-076"
+      ]
+    },
+    {
+      "id": "T-028",
+      "titulo": "Pagamento online real no checkout de delivery",
+      "modelo": "claude-opus-5",
+      "esforco": "xhigh",
+      "arquivos": [
+        "frontend/app/pedido/delivery/page.tsx",
+        "frontend/app/pedido/pagamento/page.tsx"
+      ],
+      "refs": [
+        "US-046",
+        "AC-077",
+        "AC-078",
+        "AC-079",
+        "AC-080",
+        "AC-081"
+      ]
+    },
+    {
+      "id": "T-029",
+      "titulo": "Pagamento online real na mesa (por pedido ou comanda inteira)",
+      "modelo": "claude-opus-5",
+      "esforco": "high",
+      "arquivos": [
+        "frontend/app/pedido/acompanhar/page.tsx",
+        "frontend/app/pedido/pagamento/page.tsx"
+      ],
+      "refs": [
+        "US-047",
+        "AC-082",
+        "AC-083",
+        "AC-084"
+      ]
+    }
+  ],
+  "concluidas": [],
+  "avisos": []
+}

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { superAdminService } from '../services/superadmin.service.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
+import { getFeatureFlags, setFeatureFlag, FEATURE_LABELS } from '../services/featureFlag.service.js';
 
 /**
  * GET /api/superadmin/dashboard
@@ -92,4 +93,29 @@ export const listarUsuarios = asyncHandler(async (req: AuthRequest, res: Respons
 export const criarSuperAdmin = asyncHandler(async (req: AuthRequest, res: Response) => {
     const dados = await superAdminService.criarSuperAdmin(req.body);
     res.status(201).json(dados);
+});
+
+/**
+ * GET /api/superadmin/features
+ * Estado atual de todas as features controláveis pela plataforma
+ */
+export const listarFeatures = asyncHandler(async (_req: AuthRequest, res: Response) => {
+    const flags = await getFeatureFlags();
+    const features = Object.entries(flags).map(([chave, habilitada]) => ({
+        chave,
+        habilitada,
+        label: FEATURE_LABELS[chave as keyof typeof FEATURE_LABELS],
+    }));
+    res.json({ features });
+});
+
+/**
+ * PUT /api/superadmin/features/:chave
+ * Liga/desliga uma feature globalmente para todos os clientes
+ */
+export const atualizarFeature = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { chave } = req.params;
+    const { habilitada } = req.body as { habilitada: boolean };
+    const atualizado = await setFeatureFlag(chave, habilitada);
+    res.json(atualizado);
 });

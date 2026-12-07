@@ -24,6 +24,7 @@ export interface CriarPedidoDTO {
         quantidade: number;
         observacoes?: string;
         adicionaisIds?: string[];
+        ingredientesRemovidos?: string[];
     }>;
     observacoes?: string;
 }
@@ -41,6 +42,7 @@ export interface CriarProdutoDTO {
     precoPromocional?: number;
     imagemUrl?: string;
     videoUrl?: string;
+    ingredientes?: string[];
     disponivel?: boolean;
     destaque?: boolean;
     ordem?: number;
@@ -114,10 +116,13 @@ export interface IniciarPedidoDeliveryDTO {
         quantidade: number;
         observacoes?: string;
         adicionaisIds?: string[];
+        ingredientesRemovidos?: string[];
     }>;
     observacoes?: string;
     formaPagamento?: 'imediato' | 'final';
     taxaEntrega?: number;
     metodoPagamento?: 'pix' | 'dinheiro' | 'cartao_credito' | 'cartao_debito';
     cupomCodigo?: string;
+    modalidadeEntrega?: 'delivery' | 'retirada';
+    agendadoPara?: string;
 }

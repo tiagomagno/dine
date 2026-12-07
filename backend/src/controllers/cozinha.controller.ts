@@ -7,6 +7,8 @@ import prisma from '../config/database.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
 import { logger } from '../utils/logger.js';
 
+const STATUS_NOVOS = ['recebido', 'pago', 'confirmado'];
+
 /**
  * Listar pedidos para a cozinha (Kanban)
  */
@@ -21,7 +23,7 @@ export const listarPedidos = asyncHandler(async (req: AuthRequest, res: Response
     // Filtros de status para Kanban
     const statusFiltro = status
         ? [status as string]
-        : ['pago', 'em_preparo', 'pronto'];
+        : [...STATUS_NOVOS, 'em_preparo', 'pronto'];
 
     const pedidos = await prisma.pedido.findMany({
         where: {
@@ -43,8 +45,10 @@ export const listarPedidos = asyncHandler(async (req: AuthRequest, res: Response
     });
 
     // Agrupar por status para Kanban
+    // "novos" cobre recebido/pago (aguardando aceite) e confirmado (aceito,
+    // aguardando início do preparo) — o card decide a ação certa por status.
     const kanban = {
-        novos: pedidos.filter((p) => p.status === 'pago'),
+        novos: pedidos.filter((p) => STATUS_NOVOS.includes(p.status)),
         emPreparo: pedidos.filter((p) => p.status === 'em_preparo'),
         prontos: pedidos.filter((p) => p.status === 'pronto'),
     };
@@ -54,6 +58,8 @@ export const listarPedidos = asyncHandler(async (req: AuthRequest, res: Response
 
 /**
  * Atualizar status do pedido
+ * A validação de transição em si é responsabilidade do pedidoService
+ * (fonte única de verdade) — aqui só restringimos quais status esta tela pode setar.
  */
 export const atualizarStatusPedido = asyncHandler(async (req: AuthRequest, res: Response) => {
     const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
@@ -68,8 +74,8 @@ export const atualizarStatusPedido = asyncHandler(async (req: AuthRequest, res: 
         throw new BadRequestError('Status é obrigatório');
     }
 
-    // Validar status permitidos
-    const statusPermitidos = ['em_preparo', 'pronto', 'entregue'];
+    // Validar status permitidos nesta tela
+    const statusPermitidos = ['confirmado', 'em_preparo', 'pronto', 'entregue', 'recusado'];
     if (!statusPermitidos.includes(status)) {
         throw new BadRequestError(
             `Status inválido. Permitidos: ${statusPermitidos.join(', ')}`
@@ -90,20 +96,7 @@ export const atualizarStatusPedido = asyncHandler(async (req: AuthRequest, res: 
         throw new BadRequestError('Pedido não encontrado ou não pertence a este estabelecimento');
     }
 
-    // Validar transição de status
-    const transicoesValidas: Record<string, string[]> = {
-        pago: ['em_preparo'],
-        em_preparo: ['pronto'],
-        pronto: ['entregue'],
-    };
-
-    if (!transicoesValidas[pedido.status]?.includes(status)) {
-        throw new BadRequestError(
-            `Transição inválida de ${pedido.status} para ${status}`
-        );
-    }
-
-    // Atualizar usando o serviço
+    // Atualizar usando o serviço (valida a transição)
     const pedidoAtualizado = await pedidoService.atualizarStatus(id, status, req.userId);
 
     logger.info('Status do pedido atualizado pela cozinha', {
@@ -126,11 +119,11 @@ export const obterEstatisticas = asyncHandler(async (req: AuthRequest, res: Resp
     }
 
     const [novos, emPreparo, prontos, entreguesHoje] = await Promise.all([
-        // Pedidos novos (pagos, aguardando preparo)
+        // Pedidos novos (aguardando aceite ou já confirmados, aguardando preparo)
         prisma.pedido.count({
             where: {
                 comanda: { estabelecimentoId, status: { in: ['ativa', 'paga'] } },
-                status: 'pago',
+                status: { in: STATUS_NOVOS as any[] },
             },
         }),
         // Pedidos em preparo

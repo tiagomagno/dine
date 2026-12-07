@@ -128,7 +128,7 @@ export default function AutomacoesPage() {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Zap className="w-7 h-7 text-[#FF5C01]" /> Automação de Marketing</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2"><Zap className="w-7 h-7 text-[#e9463c]" /> Automação de Marketing</h1>
                     <p className="text-gray-500 text-sm mt-0.5">Dispare ações automáticas baseadas no comportamento do cliente</p>
                 </div>
                 <div className="flex gap-3">
@@ -142,7 +142,7 @@ export default function AutomacoesPage() {
                     </button>
                     <button
                         onClick={() => setShowModal(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] text-sm shadow-sm"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] text-sm shadow-sm"
                     >
                         <Plus className="w-4 h-4" /> Nova Regra
                     </button>
@@ -212,7 +212,7 @@ export default function AutomacoesPage() {
                                 <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
                                     <p className="text-xs font-semibold text-gray-500 uppercase mb-3">Últimas execuções</p>
                                     {carregandoHistorico ? (
-                                        <div className="flex justify-center py-4"><div className="w-5 h-5 border-2 border-[#FF5C01] border-t-transparent rounded-full animate-spin" /></div>
+                                        <div className="flex justify-center py-4"><div className="w-5 h-5 border-2 border-[#e9463c] border-t-transparent rounded-full animate-spin" /></div>
                                     ) : execucoes.length === 0 ? (
                                         <p className="text-sm text-gray-400 text-center py-3">Nenhuma execução ainda</p>
                                     ) : (
@@ -250,7 +250,7 @@ export default function AutomacoesPage() {
                                 <label className="block text-sm font-semibold text-gray-700 mb-1.5">Nome da regra *</label>
                                 <input value={form.nome} onChange={e => setForm(p => ({ ...p, nome: e.target.value }))}
                                     placeholder="Ex: Cupom de recompra 7 dias"
-                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                             </div>
 
                             <div>
@@ -262,7 +262,7 @@ export default function AutomacoesPage() {
                                     ].map(opt => (
                                         <button type="button" key={opt.val}
                                             onClick={() => setForm(p => ({ ...p, tipo: opt.val as any }))}
-                                            className={`p-3 rounded-xl border-2 text-left transition-colors ${form.tipo === opt.val ? 'border-[#FF5C01] bg-[#FF5C01]/5' : 'border-gray-200 hover:border-gray-300'}`}>
+                                            className={`p-3 rounded-xl border-2 text-left transition-colors ${form.tipo === opt.val ? 'border-[#e9463c] bg-[#e9463c]/5' : 'border-gray-200 hover:border-gray-300'}`}>
                                             <p className="font-semibold text-sm text-gray-800">{opt.label}</p>
                                             <p className="text-xs text-gray-500 mt-0.5">{opt.desc}</p>
                                         </button>
@@ -275,7 +275,7 @@ export default function AutomacoesPage() {
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Delay (minutos)</label>
                                     <input type="number" min="5" value={form.delayMinutos}
                                         onChange={e => setForm(p => ({ ...p, delayMinutos: parseInt(e.target.value) || 30 }))}
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                     <p className="text-xs text-gray-400 mt-1">Sugestão: 30 min após entrega para pedir avaliação</p>
                                 </div>
                             ) : (
@@ -283,7 +283,7 @@ export default function AutomacoesPage() {
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Dias de inatividade</label>
                                     <input type="number" min="1" value={form.diasInatividade}
                                         onChange={e => setForm(p => ({ ...p, diasInatividade: parseInt(e.target.value) || 15 }))}
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                     <p className="text-xs text-gray-400 mt-1">Clientes que não compram há X dias receberão a ação</p>
                                 </div>
                             )}
@@ -296,10 +296,10 @@ export default function AutomacoesPage() {
                                         { val: 'cupom', label: '🎟️ Enviar cupom', desc: 'Gera cupom personalizado por cliente' },
                                         { val: 'mensagem', label: '💬 Mensagem personalizada', desc: 'Mensagem de texto para envio futuro' },
                                     ].map(opt => (
-                                        <label key={opt.val} className={`flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${form.acaoTipo === opt.val ? 'border-[#FF5C01] bg-[#FF5C01]/5' : 'border-gray-200 hover:border-gray-300'}`}>
+                                        <label key={opt.val} className={`flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${form.acaoTipo === opt.val ? 'border-[#e9463c] bg-[#e9463c]/5' : 'border-gray-200 hover:border-gray-300'}`}>
                                             <input type="radio" name="acao" value={opt.val} checked={form.acaoTipo === opt.val}
                                                 onChange={() => setForm(p => ({ ...p, acaoTipo: opt.val as any }))}
-                                                className="mt-0.5 accent-[#FF5C01]" />
+                                                className="mt-0.5 accent-[#e9463c]" />
                                             <div>
                                                 <p className="font-semibold text-sm text-gray-800">{opt.label}</p>
                                                 <p className="text-xs text-gray-500">{opt.desc}</p>
@@ -314,7 +314,7 @@ export default function AutomacoesPage() {
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Código do cupom template *</label>
                                     <input value={form.cupomCodigo} onChange={e => setForm(p => ({ ...p, cupomCodigo: e.target.value.toUpperCase() }))}
                                         placeholder="Ex: VOLTA10 (deve existir em Cupons)"
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none" />
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl font-mono uppercase focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                     <p className="text-xs text-amber-600 mt-1">⚠️ O cupom template deve existir em Marketing → Cupons</p>
                                 </div>
                             )}
@@ -323,13 +323,13 @@ export default function AutomacoesPage() {
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Texto da mensagem</label>
                                     <textarea value={form.mensagem} onChange={e => setForm(p => ({ ...p, mensagem: e.target.value }))}
                                         rows={3} placeholder="Olá! Sentimos sua falta. Volte e ganhe um desconto especial..."
-                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#FF5C01]/20 focus:border-[#FF5C01] outline-none resize-none" />
+                                        className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none resize-none" />
                                 </div>
                             )}
 
                             <div className="flex gap-3 pt-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50">Cancelar</button>
-                                <button type="submit" disabled={salvando} className="flex-1 py-2.5 bg-[#FF5C01] text-white rounded-xl font-bold hover:bg-[#e05101] disabled:opacity-70 flex items-center justify-center gap-2">
+                                <button type="submit" disabled={salvando} className="flex-1 py-2.5 bg-[#e9463c] text-white rounded-xl font-bold hover:bg-[#d42e24] disabled:opacity-70 flex items-center justify-center gap-2">
                                     {salvando ? <><Loader2 className="w-4 h-4 animate-spin" />Salvando...</> : 'Criar Regra'}
                                 </button>
                             </div>

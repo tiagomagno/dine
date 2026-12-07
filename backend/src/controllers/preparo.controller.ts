@@ -33,7 +33,7 @@ export const listarPedidosPendentes = asyncHandler(async (req: AuthRequest, res:
         where: {
             ...(destinoFiltro && { destino: destinoFiltro as any }),
             status: {
-                in: ['pago', 'em_preparo'],
+                in: ['confirmado', 'em_preparo'],
             },
             comanda: {
                 estabelecimentoId,
@@ -56,8 +56,8 @@ export const iniciarPreparo = asyncHandler(async (req: AuthRequest, res: Respons
 
     const pedido = await pedidoService.buscarPorId(id);
 
-    if (pedido.status !== 'pago') {
-        throw new BadRequestError('Apenas pedidos pagos podem entrar em preparo');
+    if (pedido.status !== 'confirmado') {
+        throw new BadRequestError('Apenas pedidos confirmados podem entrar em preparo');
     }
 
     const pedidoAtualizado = await pedidoService.atualizarStatus(id, 'em_preparo', req.userId);
@@ -102,7 +102,7 @@ export const buscarEstatisticas = asyncHandler(async (req: AuthRequest, res: Res
         prisma.pedido.count({
             where: {
                 destino: destino as any,
-                status: 'pago',
+                status: 'confirmado',
                 comanda: { estabelecimentoId },
             },
         }),

@@ -13,6 +13,7 @@ interface Pedido {
     status: string;
     total: number;
     createdAt: string;
+    agendadoPara?: string | null;
     comanda: {
         estabelecimentoId: string;
     };
@@ -35,6 +36,7 @@ export default function AcompanhamentoPedidoPage() {
 
     const [pedido, setPedido] = useState<Pedido | null>(null);
     const [loading, setLoading] = useState(true);
+    const [estabelecimentoSlug, setEstabelecimentoSlug] = useState('');
 
     useEffect(() => {
         let socket: ReturnType<typeof io> | null = null;
@@ -44,6 +46,11 @@ export default function AcompanhamentoPedidoPage() {
             if (!data) return;
 
             estabelecimentoId = data.comanda.estabelecimentoId;
+
+            fetch(`${config.apiUrl}/cardapio/estabelecimento/${estabelecimentoId}`)
+                .then((r) => r.ok ? r.json() : null)
+                .then((d) => { if (d?.slug) setEstabelecimentoSlug(d.slug); })
+                .catch(() => {});
 
             // Conectar ao WebSocket somente após saber a sala correta
             socket = io(config.socketUrl);
@@ -82,8 +89,8 @@ export default function AcompanhamentoPedidoPage() {
 
     const getStatusInfo = (status: string) => {
         const statusMap: Record<string, { label: string; icon: any; color: string; bgColor: string }> = {
-            criado: {
-                label: 'Pedido Criado',
+            recebido: {
+                label: 'Pedido Recebido',
                 icon: Package,
                 color: 'text-blue-600',
                 bgColor: 'bg-blue-50',
@@ -126,7 +133,7 @@ export default function AcompanhamentoPedidoPage() {
             },
         };
 
-        return statusMap[status] || statusMap.criado;
+        return statusMap[status] || statusMap.recebido;
     };
 
     if (loading) {
@@ -182,14 +189,23 @@ export default function AcompanhamentoPedidoPage() {
                     </div>
                 </div>
 
+                {pedido.agendadoPara && (
+                    <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 mb-6 flex items-center gap-3">
+                        <Clock className="w-5 h-5 text-blue-500" />
+                        <p className="text-sm font-medium text-blue-700">
+                            Agendado para {new Date(pedido.agendadoPara).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                    </div>
+                )}
+
                 {/* Timeline */}
                 <div className="bg-white rounded-lg shadow p-6 mb-6">
                     <h3 className="font-semibold text-gray-900 mb-4">Status do Pedido</h3>
                     <div className="space-y-4">
                         {/* Criado */}
                         <div className="flex items-center gap-4">
-                            <div className={`w-10 h-10 rounded-full ${pedido.status !== 'criado' ? 'bg-green-100' : 'bg-gray-100'} flex items-center justify-center`}>
-                                <CheckCircle2 className={`w-6 h-6 ${pedido.status !== 'criado' ? 'text-green-600' : 'text-gray-400'}`} />
+                            <div className={`w-10 h-10 rounded-full ${pedido.status !== 'recebido' ? 'bg-green-100' : 'bg-gray-100'} flex items-center justify-center`}>
+                                <CheckCircle2 className={`w-6 h-6 ${pedido.status !== 'recebido' ? 'text-green-600' : 'text-gray-400'}`} />
                             </div>
                             <div className="flex-1">
                                 <p className="font-medium text-gray-900">Pedido Criado</p>
@@ -271,7 +287,7 @@ export default function AcompanhamentoPedidoPage() {
             <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg">
                 <div className="container mx-auto px-4 py-4">
                     <Link
-                        href={`/cardapio?comanda=${comandaCodigo}`}
+                        href={estabelecimentoSlug ? `/loja/${estabelecimentoSlug}` : '/'}
                         className="w-full bg-red-600 text-white py-4 rounded-lg font-semibold text-lg hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
                     >
                         <Home className="w-5 h-5" />

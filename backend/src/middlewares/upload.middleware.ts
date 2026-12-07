@@ -1,6 +1,9 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+// @ts-ignore
+import { fileTypeFromFile } from 'file-type';
+import { Request, Response, NextFunction } from 'express';
 
 // Garantir que a pasta uploads existe
 const uploadDir = path.join(process.cwd(), 'uploads');
@@ -37,3 +40,28 @@ export const uploadMiddleware = multer({
         fileSize: 5 * 1024 * 1024 // Limite de 5MB
     }
 });
+
+export const validateMagicBytes = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.file) {
+        next();
+        return;
+    }
+    
+    try {
+        const type = await fileTypeFromFile(req.file.path);
+        
+        if (!type || !type.mime.startsWith('image/')) {
+            fs.unlinkSync(req.file.path);
+            res.status(400).json({ error: 'Arquivo inválido (Assinatura / Magic Byte rejeitado)' });
+            return;
+        }
+        
+        next();
+    } catch (error) {
+        if (req.file && fs.existsSync(req.file.path)) {
+            fs.unlinkSync(req.file.path);
+        }
+        console.error('Erro ao processar Magic Bytes:', error);
+        res.status(500).json({ error: 'Erro interno ao verificar o arquivo' });
+    }
+};

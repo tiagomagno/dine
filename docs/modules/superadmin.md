@@ -1,5 +1,7 @@
 # Módulo: Super Admin
 
+> **Status (2026-12-06):** ✅ **Núcleo** — também controla as feature flags globais dos módulos opcionais em `/superadmin/configuracoes` (ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md)).
+
 > 2026-06-30
 
 ---

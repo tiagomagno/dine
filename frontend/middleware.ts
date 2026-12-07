@@ -1,7 +1,32 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { jwtVerify } from 'jose';
 
-export function middleware(req: NextRequest) {
+interface TokenPayload {
+    id: string;
+    workspaces?: Array<{ estabelecimentoId: string; tipo: string; cadastroCompleto?: boolean }>;
+}
+
+/**
+ * Lê `cadastroCompleto` do workspace ativo (primeiro, mesma convenção de
+ * fallback do `auth.middleware.ts` do backend). Retorna `null` quando não dá
+ * pra confirmar nada (sem token, token inválido/expirado, JWT_SECRET
+ * ausente) — nesses casos o gate deixa passar; quem barra usuário sem login
+ * é a checagem client-side existente, não este middleware.
+ */
+async function lerCadastroCompleto(token: string): Promise<boolean | null> {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) return null;
+    try {
+        const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
+        const p = payload as unknown as TokenPayload;
+        return p.workspaces?.[0]?.cadastroCompleto ?? null;
+    } catch {
+        return null;
+    }
+}
+
+export async function middleware(req: NextRequest) {
     const url = req.nextUrl;
     const hostname = req.headers.get('host') || '';
 
@@ -18,8 +43,19 @@ export function middleware(req: NextRequest) {
         return NextResponse.rewrite(new URL('/auth/login', req.url));
     }
 
-    // Aqui você pode expandir para interceptar todas as rotas (ex: se digitar app.site.com/dashboard joga pra /admin/dashboard)
-    // Por ora deixaremos Next lidar com o resto do painel livremente.
+    // Gate de onboarding: painel exige estabelecimento com cadastro completo.
+    // Cobre tanto o redirecionamento logo após login/callback (que sempre
+    // navegam pra /admin/dashboard) quanto navegação direta numa sessão já
+    // existente.
+    if (url.pathname.startsWith('/admin')) {
+        const token = req.cookies.get('token')?.value;
+        if (token) {
+            const cadastroCompleto = await lerCadastroCompleto(token);
+            if (cadastroCompleto === false) {
+                return NextResponse.redirect(new URL('/boas-vindas', req.url));
+            }
+        }
+    }
 
     return NextResponse.next();
 }

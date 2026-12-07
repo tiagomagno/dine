@@ -2,6 +2,10 @@
 
 Interface web responsiva (PWA) para o sistema de comandas digitais.
 
+> Estado atual do projeto e pendências: [docs/ESTADO.md](../docs/ESTADO.md).
+> Módulos opcionais (delivery, cupons, pagamento online...) são escondidos por
+> feature flag — ver `lib/features.ts`.
+
 ## 🚀 Tecnologias
 
 - **Next.js 14** - Framework React com App Router

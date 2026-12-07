@@ -20,7 +20,7 @@ export class EntregadorService {
 
     async listarEntregadores(estabelecimentoId: string) {
         const entregadores = await prisma.usuario.findMany({
-            where: { estabelecimentoId, tipo: 'entregador', ativo: true },
+            where: { estabelecimentos: { some: { estabelecimentoId, tipo: 'entregador' } }, ativo: true },
             select: {
                 id: true, nome: true, telefone: true,
                 statusEntregador: true, ultimoAcesso: true,
@@ -47,9 +47,12 @@ export class EntregadorService {
     }
 
     async atualizarStatusEntregador(entregadorId: string, status: string) {
-        const usuario = await prisma.usuario.findUnique({ where: { id: entregadorId } });
+        const usuario = await prisma.usuario.findUnique({
+            where: { id: entregadorId },
+            include: { estabelecimentos: true }
+        });
         if (!usuario) throw new NotFoundError('Entregador não encontrado');
-        if (usuario.tipo !== 'entregador') throw new BadRequestError('Usuário não é um entregador');
+        if (!usuario.estabelecimentos.some(e => e.tipo === 'entregador')) throw new BadRequestError('Usuário não é um entregador');
 
         const atualizado = await prisma.usuario.update({
             where: { id: entregadorId },
@@ -70,11 +73,13 @@ export class EntregadorService {
         try {
             const usuario = await prisma.usuario.findUnique({
                 where: { id: entregadorId },
-                select: { estabelecimentoId: true },
+                include: { estabelecimentos: true },
             });
-            if (usuario?.estabelecimentoId) {
-                getIO().to(`estabelecimento:${usuario.estabelecimentoId}`)
-                    .emit('entregador:localizacao', { entregadorId, lat, lng });
+            if (usuario && usuario.estabelecimentos.length > 0) {
+                for (const estab of usuario.estabelecimentos) {
+                    getIO().to(`estabelecimento:${estab.estabelecimentoId}`)
+                        .emit('entregador:localizacao', { entregadorId, lat, lng });
+                }
             }
         } catch { /* socket pode não estar inicializado */ }
 
@@ -100,8 +105,11 @@ export class EntregadorService {
             throw new BadRequestError('Já existe uma corrida ativa para esta comanda');
         }
 
-        const entregador = await prisma.usuario.findUnique({ where: { id: entregadorId } });
-        if (!entregador || entregador.tipo !== 'entregador') throw new NotFoundError('Entregador não encontrado');
+        const entregador = await prisma.usuario.findUnique({
+            where: { id: entregadorId },
+            include: { estabelecimentos: true }
+        });
+        if (!entregador || !entregador.estabelecimentos.some(e => e.tipo === 'entregador')) throw new NotFoundError('Entregador não encontrado');
 
         const corrida = await prisma.corrida.upsert({
             where: { comandaId },

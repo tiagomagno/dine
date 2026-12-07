@@ -1,10 +1,29 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { clienteService } from '@/services/cliente.service';
 import { toast } from 'react-hot-toast';
-import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy, Search, PlayCircle, LayoutGrid } from 'lucide-react';
+import { ProdutoMidia } from '@/components/loja/ProdutoMidia';
+import { BarraOferta, MenuLoja, HeroLoja, SeloNota, TituloSecao, CardProduto, Carrossel, RodapeLoja, PainelContato, PainelComanda, MenuInferior, iconeCategoria } from '@/components/loja/Vitrine';
+import { redesDaLoja } from '@/lib/redesSociais';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { obterStatusHorario, obterHorarios } from '@/lib/horario';
+import { fonteDisplay } from '@/lib/fontesLoja';
+import { corLegivel } from '@/lib/cores';
+import { useTheme } from 'next-themes';
+import { io } from 'socket.io-client';
+import { config } from '@/lib/config';
+import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
+
+const CORES_PADRAO = '#F26B21';
+const TODAS = '__todas__';
+/** Marca que o cliente escolheu o tema na mão (aí o tema padrão da loja não se impõe) */
+const CHAVE_TEMA_CLIENTE = 'dine:loja-tema-escolhido';
+
+/** Remove acentos e caixa para a busca ("pao" encontra "Pão") */
+const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 type Fase = 'carregando' | 'checkin' | 'catalogo' | 'nao-encontrada';
 
@@ -14,10 +33,21 @@ export default function LojaPage() {
     const router = useRouter();
     const slug = params.slug as string;
     const mesaId = searchParams.get('mesa');
+    // ?preview=1 → o dono vendo a própria loja de dentro do painel: vai direto
+    // ao cardápio, sem abrir comanda, e não envia pedido. Só muda a interface;
+    // criar pedido continua exigindo comanda no backend.
+    const modoPreview = searchParams.get('preview') === '1';
+    const { setTheme } = useTheme();
 
     const [fase, setFase] = useState<Fase>('carregando');
     const [estabelecimento, setEstabelecimento] = useState<any>(null);
+    const [banners, setBanners] = useState<Array<{ id: string; imagemUrl: string; titulo?: string; subtitulo?: string; cupomCodigo?: string; linkUrl?: string }>>([]);
+    const [bannerAtivo, setBannerAtivo] = useState(0);
+    const [destaques, setDestaques] = useState<{ maisPedidos: string[]; avaliacao: { media: number; total: number } | null }>({ maisPedidos: [], avaliacao: null });
     const [mesaInfo, setMesaInfo] = useState<any>(null);
+    // Módulos opcionais (delivery, cupom, pagamento online, avaliação) só
+    // aparecem quando o superadmin os liga — ver lib/features.ts
+    const [features, setFeatures] = useState<Record<FeatureKey, boolean>>(DEFAULT_FEATURES);
     const [comanda, setComanda] = useState<any>(null);
     const [modoDelivery, setModoDelivery] = useState(false);
     const [checkinForm, setCheckinForm] = useState({ nome: '', telefone: '' });
@@ -26,14 +56,65 @@ export default function LojaPage() {
     const [cardapio, setCardapio] = useState<any[]>([]);
     const [carrinho, setCarrinho] = useState<any[]>([]);
     const [carregandoCardapio, setCarregandoCardapio] = useState(false);
-    const [activeCategory, setActiveCategory] = useState<string | null>(null);
+    const [activeCategory, setActiveCategory] = useState<string | null>(TODAS);
+    const [busca, setBusca] = useState('');
     const [showCarrinho, setShowCarrinho] = useState(false);
+    const [showContato, setShowContato] = useState(false);
+    const [showComanda, setShowComanda] = useState(false);
+    const [ultimoAdicionado, setUltimoAdicionado] = useState<{ id: string; vez: number } | null>(null);
+    const [noCardapio, setNoCardapio] = useState(false);
+    const [focoBusca, setFocoBusca] = useState(false);
+    // Celular: a busca fica escondida e aparece suspensa ao tocar em "Buscar"
+    const [buscaAberta, setBuscaAberta] = useState(false);
+
+    // Acompanhamento ao vivo da comanda: o servidor avisa (Socket.IO, sala só
+    // desta comanda) quando um pedido muda de status; a tela relê a comanda.
+    // Reserva: relê a cada 30s e ao voltar para a tela (celular desbloqueado).
+    const codigoComanda: string | undefined = comanda?.codigo;
+    useEffect(() => {
+        if (!codigoComanda || modoPreview) return;
+        let ativo = true;
+        const reler = async () => {
+            try {
+                const atual = await clienteService.obterComanda(codigoComanda);
+                if (ativo) setComanda(atual);
+            } catch { /* mantém o que já tinha */ }
+        };
+        const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
+        const entrar = () => socket.emit('join:comanda', codigoComanda);
+        socket.on('connect', entrar);
+        socket.on('comanda:atualizada', reler);
+        const intervalo = setInterval(reler, 30000);
+        const aoVoltar = () => { if (document.visibilityState === 'visible') reler(); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            ativo = false;
+            socket.disconnect();
+            clearInterval(intervalo);
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
+    }, [codigoComanda, modoPreview]);
+
+    // Menu inferior: "Início" no topo, "Cardápio" depois de rolar até ele
+    useEffect(() => {
+        const aoRolar = () => {
+            const alvo = document.getElementById('cardapio');
+            setNoCardapio(!!alvo && alvo.getBoundingClientRect().top <= 140);
+        };
+        window.addEventListener('scroll', aoRolar, { passive: true });
+        aoRolar();
+        return () => window.removeEventListener('scroll', aoRolar);
+    }, [fase]);
+    const [carregandoComanda, setCarregandoComanda] = useState(false);
     const [sending, setSending] = useState(false);
     const [pedidoMinimo, setPedidoMinimo] = useState<number | null>(null);
 
     // Modal de adicionais
     const [produtoModal, setProdutoModal] = useState<any | null>(null);
     const [selecoes, setSelecoes] = useState<Record<string, string[]>>({});
+    const [ingredientesRemovidosModal, setIngredientesRemovidosModal] = useState<string[]>([]);
+    const [observacaoModal, setObservacaoModal] = useState('');
+    const [quantidadeModal, setQuantidadeModal] = useState(1);
 
     // Cupom
     const [cupomInput, setCupomInput] = useState('');
@@ -54,8 +135,27 @@ export default function LojaPage() {
     useEffect(() => {
         const iniciar = async () => {
             try {
-                const est = await clienteService.resolverLoja(slug);
+                const [est, flags] = await Promise.all([
+                    clienteService.resolverLoja(slug),
+                    fetchFeatureFlagsPublicas(),
+                ]);
                 setEstabelecimento(est);
+                setFeatures(flags);
+
+                // Tema padrão da loja — vale enquanto o cliente não escolher outro
+                // pelo botão sol/lua (no preview do dono, sempre o da loja)
+                const cfgLoja = (est.configuracoes && typeof est.configuracoes === 'object') ? est.configuracoes as Record<string, unknown> : {};
+                if (modoPreview || !localStorage.getItem(CHAVE_TEMA_CLIENTE)) {
+                    setTheme(cfgLoja.temaLoja === 'claro' ? 'light' : 'dark');
+                }
+
+                clienteService.listarBanners(slug).then(setBanners).catch(() => setBanners([]));
+                clienteService.destaquesLoja(slug).then(setDestaques).catch(() => {});
+
+                if (modoPreview) {
+                    setFase('catalogo');
+                    return;
+                }
 
                 if (mesaId) {
                     const info = await clienteService.escanearMesa(est.id, mesaId);
@@ -71,7 +171,7 @@ export default function LojaPage() {
                 }
 
                 const cfg = (est.configuracoes && typeof est.configuracoes === 'object') ? est.configuracoes as Record<string, unknown> : {};
-                if (cfg.aceitaDelivery === true) {
+                if (cfg.aceitaDelivery === true && flags.delivery) {
                     setModoDelivery(true);
                     setFase('catalogo');
                 } else {
@@ -84,7 +184,14 @@ export default function LojaPage() {
         };
 
         if (slug) iniciar();
-    }, [slug, mesaId]);
+    }, [slug, mesaId, modoPreview]);
+
+    // ── Carrossel de banners: avança automaticamente a cada 6s ──
+    useEffect(() => {
+        if (banners.length < 2) return;
+        const timer = setInterval(() => setBannerAtivo(i => (i + 1) % banners.length), 6000);
+        return () => clearInterval(timer);
+    }, [banners.length]);
 
     // ── Carregar cardápio ao entrar na fase catálogo ──
     useEffect(() => {
@@ -95,7 +202,6 @@ export default function LojaPage() {
                 const cardapioData = await clienteService.visualizarCardapio(estabelecimento.id);
                 setCardapio(cardapioData.categorias);
                 setPedidoMinimo(cardapioData.pedidoMinimo);
-                if (cardapioData.categorias.length > 0) setActiveCategory(cardapioData.categorias[0].id);
             } catch (error) {
                 toast.error('Erro ao carregar cardápio');
             } finally {
@@ -104,6 +210,34 @@ export default function LojaPage() {
         };
         carregarCardapio();
     }, [fase, estabelecimento]);
+
+    // ── Persistência do carrinho durante a navegação (chave própria, separada
+    // do handoff pro delivery que usa a chave 'carrinho') ──
+    const carrinhoStorageKey = `loja:${slug}:carrinho`;
+    const primeiraExecucaoSalvar = useRef(true);
+
+    useEffect(() => {
+        if (!slug) return;
+        try {
+            const salvo = localStorage.getItem(carrinhoStorageKey);
+            if (salvo) setCarrinho(JSON.parse(salvo));
+        } catch { /* ignora carrinho corrompido */ }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [slug]);
+
+    useEffect(() => {
+        if (!slug) return;
+        // Pula a primeira execução: nesse ponto o carrinho ainda é o valor
+        // inicial (vazio), antes do efeito de carregamento acima ter tido
+        // chance de aplicar o que veio do localStorage — salvar aqui
+        // sobrescreveria o carrinho salvo com um array vazio.
+        if (primeiraExecucaoSalvar.current) {
+            primeiraExecucaoSalvar.current = false;
+            return;
+        }
+        localStorage.setItem(carrinhoStorageKey, JSON.stringify(carrinho));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [carrinho, slug]);
 
     const submitCheckin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -128,24 +262,47 @@ export default function LojaPage() {
         }
     };
 
-    const addToCart = (produto: any, adicionaisIds: string[] = [], adicionaisLabels: string[] = [], adicionaisTotal = 0) => {
-        const temAdicionais = adicionaisIds.length > 0;
+    const addToCart = (
+        produto: any,
+        adicionaisIds: string[] = [],
+        adicionaisLabels: string[] = [],
+        adicionaisTotal = 0,
+        ingredientesRemovidos: string[] = [],
+        observacoes = '',
+        quantidade = 1,
+    ) => {
+        const temCustomizacao = adicionaisIds.length > 0 || ingredientesRemovidos.length > 0 || !!observacoes;
         setCarrinho(prev => {
-            if (!temAdicionais) {
-                const existing = prev.find(item => item.produtoId === produto.id && !item.adicionaisIds?.length);
+            if (!temCustomizacao) {
+                const existing = prev.find(item => item.produtoId === produto.id && !item.adicionaisIds?.length && !item.ingredientesRemovidos?.length && !item.observacoes);
                 if (existing) {
-                    return prev.map(item => item === existing ? { ...item, quantidade: item.quantidade + 1 } : item);
+                    return prev.map(item => item === existing ? { ...item, quantidade: item.quantidade + quantidade } : item);
                 }
             }
-            return [...prev, { produtoId: produto.id, produto, quantidade: 1, adicionaisIds, adicionaisLabels, adicionaisTotal }];
+            return [...prev, { produtoId: produto.id, produto, quantidade, adicionaisIds, adicionaisLabels, adicionaisTotal, ingredientesRemovidos, observacoes }];
         });
-        toast.success(`Adicionado: ${produto.nome}`, { duration: 1500, icon: '🛒' });
+        // Sem aviso no topo: o retorno é a animação no card e no contador da sacola
+        setUltimoAdicionado({ id: produto.id, vez: Date.now() });
     };
 
     const abrirModalAdicionais = (produto: any) => {
-        if (!produto.adicionalGrupos?.length) { addToCart(produto); return; }
         setSelecoes({});
+        setIngredientesRemovidosModal([]);
+        setObservacaoModal('');
+        setQuantidadeModal(1);
         setProdutoModal(produto);
+    };
+
+    // "+" do card: produto sem opção obrigatória entra direto no carrinho;
+    // com opção obrigatória abre o detalhe para escolher.
+    const adicionarRapido = (produto: any) => {
+        const precisaEscolher = (produto.adicionalGrupos ?? []).some((g: any) => g.obrigatorio);
+        if (precisaEscolher) abrirModalAdicionais(produto);
+        else addToCart(produto);
+    };
+
+    const toggleIngredienteRemovido = (nome: string) => {
+        setIngredientesRemovidosModal(prev => prev.includes(nome) ? prev.filter(i => i !== nome) : [...prev, nome]);
     };
 
     const handleSelecionar = (grupoId: string, adicionalId: string, maxSelecoes: number) => {
@@ -162,7 +319,7 @@ export default function LojaPage() {
 
     const confirmarAdicionais = () => {
         if (!produtoModal) return;
-        for (const grupo of produtoModal.adicionalGrupos) {
+        for (const grupo of produtoModal.adicionalGrupos ?? []) {
             if (grupo.obrigatorio && !(selecoes[grupo.id]?.length)) {
                 toast.error(`Selecione uma opção em "${grupo.nome}"`);
                 return;
@@ -171,7 +328,7 @@ export default function LojaPage() {
         const todosIds: string[] = [];
         const todosLabels: string[] = [];
         let totalAdicionais = 0;
-        for (const grupo of produtoModal.adicionalGrupos) {
+        for (const grupo of produtoModal.adicionalGrupos ?? []) {
             for (const opcaoId of selecoes[grupo.id] ?? []) {
                 const opcao = grupo.opcoes.find((o: any) => o.id === opcaoId);
                 if (opcao) {
@@ -181,7 +338,7 @@ export default function LojaPage() {
                 }
             }
         }
-        addToCart(produtoModal, todosIds, todosLabels, totalAdicionais);
+        addToCart(produtoModal, todosIds, todosLabels, totalAdicionais, ingredientesRemovidosModal, observacaoModal.trim(), quantidadeModal);
         setProdutoModal(null);
     };
 
@@ -211,11 +368,17 @@ export default function LojaPage() {
         ));
         const cfg = (estabelecimento?.configuracoes && typeof estabelecimento.configuracoes === 'object') ? estabelecimento.configuracoes as Record<string, unknown> : {};
         const taxa = typeof cfg.taxaEntrega === 'number' ? cfg.taxaEntrega : parseFloat(String(cfg.taxaEntrega ?? '0')) || 0;
-        router.push(`/pedido/delivery?id=${estabelecimento.id}&taxa=${taxa}`);
+        const retirada = cfg.aceitaRetirada === true ? '1' : '0';
+        router.push(`/pedido/delivery?id=${estabelecimento.id}&taxa=${taxa}&retirada=${retirada}`);
     };
 
     const enviarPedido = async () => {
         if (carrinho.length === 0) return;
+
+        if (modoPreview) {
+            toast('Modo visualização: o pedido não é enviado.', { icon: '👀' });
+            return;
+        }
 
         if (modoDelivery) {
             finalizarParaDelivery();
@@ -223,25 +386,40 @@ export default function LojaPage() {
         }
 
         setSending(true);
+        const pedidosAntes = comanda?.pedidos?.length ?? 0;
+        const concluirEnvio = async () => {
+            toast.success('Pedido enviado! 👨‍🍳');
+            setCarrinho([]);
+            setShowCarrinho(false);
+            const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
+            setComanda(comandaAtualizada);
+        };
         try {
             await clienteService.criarPedido({
                 comandaId: comanda.id,
                 itens: carrinho.map(item => ({
                     produtoId: item.produtoId,
                     quantidade: item.quantidade,
-                    observacoes: item.observacoes,
+                    observacoes: item.observacoes || undefined,
                     adicionaisIds: item.adicionaisIds?.length ? item.adicionaisIds : undefined,
+                    ingredientesRemovidos: item.ingredientesRemovidos?.length ? item.ingredientesRemovidos : undefined,
                 })),
                 cupomCodigo: cupomAplicado?.codigo,
             });
-            toast.success('Pedido enviado para a cozinha! 👨‍🍳');
-            setCarrinho([]);
-            setShowCarrinho(false);
-
-            const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
-            setComanda(comandaAtualizada);
+            await concluirEnvio();
         } catch (error) {
-            toast.error('Erro ao enviar pedido');
+            // A resposta pode falhar depois de o pedido já ter sido gravado
+            // (rede instável, erro ao montar a resposta). Antes de deixar os
+            // itens na sacola — e o cliente reenviar em duplicidade —, confere
+            // se a comanda ganhou pedidos novos.
+            try {
+                const conferida = await clienteService.obterComanda(comanda.codigo);
+                if ((conferida?.pedidos?.length ?? 0) > pedidosAntes) {
+                    await concluirEnvio();
+                    return;
+                }
+            } catch { /* sem como conferir: trata como erro */ }
+            toast.error('Não foi possível enviar o pedido. Tente de novo.');
         } finally {
             setSending(false);
         }
@@ -325,6 +503,127 @@ export default function LojaPage() {
     const faltaParaMinimo = pedidoMinimo !== null ? Math.max(0, pedidoMinimo - cartTotal) : 0;
     const formatBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
+    const cfg = (estabelecimento?.configuracoes && typeof estabelecimento.configuracoes === 'object')
+        ? estabelecimento.configuracoes as Record<string, unknown>
+        : {};
+    const corPrimaria = (cfg.corPrimaria as string) || CORES_PADRAO;
+    // Marca de duas cores: a secundária complementa (sem ela, repete a principal)
+    const corSecundaria = (cfg.corSecundaria as string) || corPrimaria;
+    // Onde cada cor aparece (Configurações da loja > Identidade)
+    const aplicacao = (cfg.coresAplicacao && typeof cfg.coresAplicacao === 'object' ? cfg.coresAplicacao : {}) as Record<string, string>;
+    const corDe = (elemento: string) => (aplicacao[elemento] === 'secundaria' ? corSecundaria : corPrimaria);
+    const variaveisLoja = {
+        '--brand': corPrimaria,
+        '--brand-2': corSecundaria,
+        '--cor-botao': corDe('botoes'),
+        '--cor-etiqueta': corDe('etiquetas'),
+        '--cor-titulo': corDe('tituloBanner'),
+        '--cor-categoria': corDe('categoriaAtiva'),
+        '--font-loja-display': fonteDisplay(cfg.fonteTitulos),
+        // Textos de destaque sempre legíveis: principal ou secundária, a que
+        // tiver contraste com o fundo (escuro/claro); senão branco/preto
+        '--destaque-escuro': corLegivel([corPrimaria, corSecundaria], '#0e0e0e'),
+        '--destaque-claro': corLegivel([corPrimaria, corSecundaria], '#f9fafb'),
+        '--titulo-hero': corLegivel([corDe('tituloBanner'), corPrimaria, corSecundaria], '#0b0b0b'),
+    } as React.CSSProperties;
+    const statusHorario = obterStatusHorario(cfg);
+    const nomeLoja = (cfg.nomeFantasia as string) || estabelecimento?.nome || '';
+    const logoUrl = (cfg.logoUrl as string) || '';
+    const capaUrl = (cfg.capaUrl as string) || '';
+    const iniciaisLoja = nomeLoja.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p: string) => p[0]).join('').toUpperCase() || '?';
+
+    const enderecoLoja = [
+        [cfg.logradouro, cfg.numero].filter(Boolean).join(', '),
+        cfg.bairro,
+        [estabelecimento?.cidade, estabelecimento?.estado].filter(Boolean).join('/'),
+    ].filter(Boolean).join(' — ') || estabelecimento?.endereco || '';
+    const bannerOferta = features.relacionamento ? banners.find(b => !!b.cupomCodigo) : undefined;
+    const chamadaHero = mesaId && comanda?.mesaRelacao
+        ? `Mesa ${comanda.mesaRelacao.numero}${comanda?.nomeCliente ? ` · Olá, ${comanda.nomeCliente}` : ''}`
+        : comanda ? `Olá, ${comanda.nomeCliente}` : 'Cardápio digital';
+    const subtituloHero = modoDelivery
+        ? 'Escolha seus favoritos e receba onde estiver.'
+        : 'Escolha, peça pelo celular e acompanhe tudo por aqui.';
+    const campoBusca = (
+        <div className="relative w-full">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            {/* type="text" + autoComplete off: sem sugestões do navegador por cima da loja */}
+            <input
+                type="text"
+                inputMode="search"
+                enterKeyHint="search"
+                data-busca-loja
+                onFocus={() => setFocoBusca(true)}
+                onBlur={(e) => { setFocoBusca(false); if (!e.currentTarget.value) setBuscaAberta(false); }}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={busca}
+                onChange={e => { setBusca(e.target.value); window.scrollTo({ top: 0 }); }}
+                placeholder="Buscar no cardápio..."
+                aria-label="Buscar no cardápio"
+                className="w-full pl-10 pr-20 py-2.5 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)]"
+            />
+            {busca && (
+                <button
+                    type="button"
+                    onClick={() => { setBusca(''); setBuscaAberta(false); }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold underline underline-offset-2 text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]"
+                >
+                    Limpar
+                </button>
+            )}
+        </div>
+    );
+    const focarBusca = () => {
+        setBuscaAberta(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // espera a barra suspensa aparecer para focar (abre o teclado)
+        requestAnimationFrame(() => {
+            const campo = [...document.querySelectorAll<HTMLInputElement>('[data-busca-loja]')].find(el => el.offsetParent !== null);
+            campo?.focus();
+        });
+    };
+    const fecharBuscaCelular = () => { setBusca(''); setBuscaAberta(false); };
+    const mostrarBuscaCelular = buscaAberta || !!busca;
+    const abaMenu = showCarrinho ? 'sacola' : showComanda ? 'comanda' : (focoBusca || busca) ? 'buscar' : noCardapio ? 'cardapio' : 'inicio';
+
+    // "Minha comanda": relê a comanda (status mudam na cozinha/bar) ao abrir
+    const abrirComanda = async () => {
+        setShowComanda(true);
+        if (!comanda?.codigo) return;
+        setCarregandoComanda(true);
+        try { setComanda(await clienteService.obterComanda(comanda.codigo)); }
+        catch { /* mantém o que já tinha */ }
+        finally { setCarregandoComanda(false); }
+    };
+    const qtdNoCarrinho = (produtoId: string) => carrinho.filter(i => i.produtoId === produtoId).reduce((a, i) => a + i.quantidade, 0);
+
+    // "Mais pedidos" vem das vendas; sem vendas ainda, mostra os marcados como destaque
+    const produtosComCategoria = cardapio.flatMap((cat: any) => cat.produtos.map((p: any) => ({ ...p, __categoriaNome: cat.nome })));
+    const porId = new Map(produtosComCategoria.map((p: any) => [p.id, p]));
+    const maisVendidos = destaques.maisPedidos.map(id => porId.get(id)).filter(Boolean);
+    const vitrineDestaque = maisVendidos.length > 0
+        ? { titulo: 'Mais pedidos', produtos: maisVendidos, porVendas: true }
+        : { titulo: 'Destaques da casa', produtos: produtosComCategoria.filter((p: any) => p.destaque), porVendas: false };
+
+    // Vitrine: categoria escolhida (ou todas) filtrada pela busca
+    const termoBusca = normalizar(busca.trim());
+    const categoriasVisiveis = cardapio
+        .filter(cat => termoBusca || activeCategory === TODAS || activeCategory === cat.id)
+        .map(cat => ({
+            ...cat,
+            produtos: termoBusca
+                ? cat.produtos.filter((p: any) => normalizar(`${p.nome} ${p.descricao ?? ''}`).includes(termoBusca))
+                : cat.produtos,
+        }))
+        .filter(cat => cat.produtos.length > 0);
+
+    const copiarCupom = (codigo: string) => {
+        navigator.clipboard.writeText(codigo);
+        toast.success(`Cupom ${codigo} copiado!`);
+    };
+
     // ── Fase: carregando ──
     if (fase === 'carregando') {
         return <div className="h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>;
@@ -338,29 +637,30 @@ export default function LojaPage() {
     // ── Fase: check-in (nome/telefone) para mesa ou pedido individual presencial ──
     if (fase === 'checkin') {
         const jaTemComandaNaMesa = mesaId && mesaInfo?.temComandaAtiva;
+        const corBrand = (estabelecimento?.configuracoes?.corPrimaria as string) || CORES_PADRAO;
         return (
-            <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 px-6 lg:px-8">
+            <div style={{ '--brand': corBrand } as React.CSSProperties} className="relative min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col justify-center py-12 px-6 lg:px-8">
                 <div className="sm:mx-auto sm:w-full sm:max-w-md">
-                    <div className="mx-auto h-20 w-20 bg-blue-100 rounded-full flex items-center justify-center mb-6">
-                        <QrCode className="h-10 w-10 text-blue-600" />
+                    <div className="mx-auto h-20 w-20 rounded-full flex items-center justify-center mb-6 bg-[var(--brand)]/10">
+                        <QrCode className="h-10 w-10 text-[var(--brand)]" />
                     </div>
-                    <h2 className="text-center text-3xl font-extrabold text-gray-900">
+                    <h2 className="text-center text-3xl font-extrabold text-gray-900 dark:text-white">
                         Bem-vindo ao {estabelecimento?.nome}
                     </h2>
                     {mesaId && mesaInfo?.mesa && (
-                        <p className="mt-2 text-center text-xl text-gray-600">
-                            Você está na <span className="font-bold text-gray-900">Mesa {mesaInfo.mesa.numero}</span>
+                        <p className="mt-2 text-center text-xl text-gray-600 dark:text-neutral-400">
+                            Você está na <span className="font-bold text-gray-900 dark:text-white">Mesa {mesaInfo.mesa.numero}</span>
                         </p>
                     )}
                 </div>
 
                 <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-                    <div className="bg-white py-8 px-6 shadow rounded-lg sm:px-10">
+                    <div className="bg-white dark:bg-neutral-900 py-8 px-6 shadow rounded-lg sm:px-10 border border-transparent dark:border-neutral-800">
                         {jaTemComandaNaMesa ? (
                             <div className="text-center">
-                                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-                                    <p className="text-yellow-800 font-medium">Já existe uma comanda aberta nesta mesa.</p>
-                                    <p className="text-yellow-600 text-sm mt-1">Cliente: {mesaInfo.comandaAtiva?.nomeCliente}</p>
+                                <div className="bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-200 dark:border-yellow-500/30 rounded-lg p-4 mb-6">
+                                    <p className="text-yellow-800 dark:text-yellow-400 font-medium">Já existe uma comanda aberta nesta mesa.</p>
+                                    <p className="text-yellow-600 dark:text-yellow-500 text-sm mt-1">Cliente: {mesaInfo.comandaAtiva?.nomeCliente}</p>
                                 </div>
                                 <button
                                     onClick={async () => {
@@ -368,7 +668,7 @@ export default function LojaPage() {
                                         setComanda(c);
                                         setFase('catalogo');
                                     }}
-                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-[var(--brand)] hover:opacity-90"
                                 >
                                     Ver Cardápio
                                 </button>
@@ -376,7 +676,7 @@ export default function LojaPage() {
                         ) : (
                             <form className="mb-0 space-y-6" onSubmit={submitCheckin}>
                                 <div>
-                                    <label htmlFor="nome" className="block text-sm font-medium text-gray-700">Seu Nome</label>
+                                    <label htmlFor="nome" className="block text-sm font-medium text-gray-700 dark:text-neutral-300">Seu Nome</label>
                                     <div className="mt-1 relative rounded-md shadow-sm">
                                         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                             <User className="h-5 w-5 text-gray-400" />
@@ -385,7 +685,7 @@ export default function LojaPage() {
                                             type="text"
                                             id="nome"
                                             required
-                                            className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3"
+                                            className="focus:ring-[var(--brand)] focus:border-[var(--brand)] block w-full pl-10 sm:text-sm border-gray-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white rounded-md py-3"
                                             placeholder="Ex: João Silva"
                                             value={checkinForm.nome}
                                             onChange={e => setCheckinForm({ ...checkinForm, nome: e.target.value })}
@@ -394,7 +694,7 @@ export default function LojaPage() {
                                 </div>
 
                                 <div>
-                                    <label htmlFor="telefone" className="block text-sm font-medium text-gray-700">Celular (WhatsApp)</label>
+                                    <label htmlFor="telefone" className="block text-sm font-medium text-gray-700 dark:text-neutral-300">Celular (WhatsApp)</label>
                                     <div className="mt-1 relative rounded-md shadow-sm">
                                         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                             <Phone className="h-5 w-5 text-gray-400" />
@@ -403,7 +703,7 @@ export default function LojaPage() {
                                             type="tel"
                                             id="telefone"
                                             required
-                                            className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3"
+                                            className="focus:ring-[var(--brand)] focus:border-[var(--brand)] block w-full pl-10 sm:text-sm border-gray-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white rounded-md py-3"
                                             placeholder="(11) 99999-9999"
                                             value={checkinForm.telefone}
                                             onChange={e => setCheckinForm({ ...checkinForm, telefone: e.target.value })}
@@ -414,13 +714,17 @@ export default function LojaPage() {
                                 <button
                                     type="submit"
                                     disabled={enviandoCheckin}
-                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-70 transition-all gap-2 items-center"
+                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-[var(--brand)] hover:opacity-90 disabled:opacity-70 transition-all gap-2 items-center"
                                 >
                                     {enviandoCheckin ? <Loader2 className="animate-spin h-5 w-5" /> : <>Abrir Comanda <ArrowRight className="h-5 w-5" /></>}
                                 </button>
                             </form>
                         )}
                     </div>
+                </div>
+
+                <div className="absolute top-4 right-4">
+                    <ThemeToggle onToggle={() => localStorage.setItem(CHAVE_TEMA_CLIENTE, '1')} />
                 </div>
             </div>
         );
@@ -432,284 +736,301 @@ export default function LojaPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 pb-24">
-            {/* Header */}
-            <div className="bg-white sticky top-0 z-20 shadow-sm">
-                <div className="px-4 py-3 flex justify-between items-center">
-                    <div>
-                        <h1 className="font-bold text-gray-900">
-                            {mesaId && comanda?.mesaRelacao ? `Mesa ${comanda.mesaRelacao.numero}` : estabelecimento?.nome}
-                        </h1>
-                        <p className="text-xs text-gray-500">
-                            {comanda ? `Olá, ${comanda.nomeCliente}` : 'Peça já e receba no conforto de onde você está'}
-                        </p>
-                    </div>
-                    {comanda && (
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setShowCarrinho(!showCarrinho)}
-                                className="relative p-2 bg-blue-50 rounded-full text-blue-600"
-                            >
-                                <Receipt className="w-6 h-6" />
-                                {comanda.pedidos?.length > 0 && (
-                                    <span className="absolute -top-1 -right-1 bg-green-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-                                        {comanda.pedidos.length}
-                                    </span>
-                                )}
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                {/* Categorias Tabs */}
-                <div className="flex overflow-x-auto gap-2 px-4 pb-3 scrollbar-hide">
-                    {cardapio.map(cat => (
-                        <button
-                            key={cat.id}
-                            onClick={() => setActiveCategory(cat.id)}
-                            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${activeCategory === cat.id
-                                ? 'bg-blue-600 text-white shadow-md'
-                                : 'bg-white text-gray-600 border border-gray-200'
-                                }`}
-                        >
-                            {cat.nome}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* Lista de Produtos */}
-            <div className="px-4 py-4 space-y-6">
-                {cardapio.map(cat => (
-                    <div key={cat.id} id={cat.id} className={activeCategory === cat.id ? 'block' : 'hidden'}>
-                        <h2 className="font-bold text-lg text-gray-800 mb-3">{cat.nome}</h2>
-                        <div className="space-y-4">
-                            {cat.produtos.map((prod: any) => (
-                                <div key={prod.id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex gap-4">
-                                    {prod.imagemUrl && (
-                                        <div className="w-24 h-24 bg-gray-100 rounded-lg shrink-0 overflow-hidden">
-                                            <img src={prod.imagemUrl} alt={prod.nome} className="w-full h-full object-cover" />
-                                        </div>
-                                    )}
-                                    <div className="flex-1 flex flex-col justify-between">
-                                        <div>
-                                            <h3 className="font-bold text-gray-900 leading-tight mb-1">{prod.nome}</h3>
-                                            <p className="text-gray-500 text-xs line-clamp-2">{prod.descricao}</p>
-                                        </div>
-                                        <div className="flex justify-between items-end mt-2">
-                                            <div className="font-bold text-blue-600 text-lg">
-                                                {formatBRL(Number(prod.precoPromocional || prod.preco))}
-                                                {prod.precoPromocional && (
-                                                    <span className="text-gray-400 text-xs line-through ml-2">
-                                                        {formatBRL(Number(prod.preco))}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <button
-                                                onClick={() => abrirModalAdicionais(prod)}
-                                                className="bg-blue-50 text-blue-600 p-2 rounded-lg hover:bg-blue-100 transition-colors"
-                                            >
-                                                <Plus className="w-5 h-5" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* Bottom Floating Cart */}
-            {carrinho.length > 0 && !showCarrinho && (
-                <div className="fixed bottom-4 left-4 right-4 z-30">
-                    <button
-                        onClick={() => setShowCarrinho(true)}
-                        className="w-full bg-blue-600 text-white p-4 rounded-xl shadow-lg shadow-blue-200 flex justify-between items-center"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="bg-blue-800 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">
-                                {cartCount}
-                            </div>
-                            <span className="font-semibold">Ver Carrinho</span>
-                        </div>
-                        <span className="font-bold text-lg">{formatBRL(cartTotal)}</span>
-                    </button>
+        <div style={variaveisLoja} className="min-h-screen bg-gray-50 dark:bg-[#0e0e0e] pb-20 md:pb-0">
+            {modoPreview && (
+                <div className="bg-amber-100 text-amber-900 text-xs font-semibold text-center px-4 py-2">
+                    Modo visualização — é assim que o cliente vê sua loja. Pedidos não são enviados.
                 </div>
             )}
+            {bannerOferta && <BarraOferta banner={bannerOferta} onCopiar={copiarCupom} />}
 
-            {/* Modal/Drawer Carrinho */}
+            <MenuLoja
+                nomeLoja={nomeLoja}
+                logoUrl={logoUrl}
+                iniciais={iniciaisLoja}
+                aberto={statusHorario.aberto}
+                textoStatus={statusHorario.texto}
+                tempoMedio={cfg.tempoMedioEntrega ? String(cfg.tempoMedioEntrega) : undefined}
+                itensSacola={cartCount}
+                totalSacola={cartTotal}
+                onAbrirSacola={() => setShowCarrinho(true)}
+                comandaPedidos={comanda?.pedidos?.length}
+                onAbrirComanda={comanda ? abrirComanda : undefined}
+                onAbrirContato={() => setShowContato(true)}
+                linhaCelular={mostrarBuscaCelular ? campoBusca : undefined}
+                botaoTema={<ThemeToggle onToggle={() => localStorage.setItem(CHAVE_TEMA_CLIENTE, '1')} />}
+            />
+
+            {!termoBusca && <HeroLoja
+                modo={cfg.bannerModo === 'imagem' || (cfg.bannerModo === undefined && cfg.textoBanner === false) ? 'imagem' : 'texto'}
+                banners={banners}
+                ativo={bannerAtivo}
+                onSelecionar={setBannerAtivo}
+                titulo={(cfg.bannerTitulo as string) || nomeLoja}
+                subtitulo={(cfg.bannerTexto as string) || subtituloHero}
+                capaUrl={capaUrl}
+                capaPosicaoY={typeof cfg.capaPosicaoY === 'number' ? cfg.capaPosicaoY : 50}
+                chamada={chamadaHero}
+                selos={destaques.avaliacao ? <SeloNota avaliacao={destaques.avaliacao} /> : undefined}
+                produtosDestaque={(Array.isArray(cfg.bannerProdutos) ? cfg.bannerProdutos as string[] : []).map(id => porId.get(id)).filter(Boolean)}
+                produtoPorId={(id) => porId.get(id)}
+                onAbrirProduto={abrirModalAdicionais}
+                onAdicionarProduto={adicionarRapido}
+            />}
+
+            {/* ── Categorias (fixo abaixo do menu): ícones no celular, pílulas + busca no computador ── */}
+            <div id="cardapio" className={`sticky ${mostrarBuscaCelular ? 'top-[120px] scroll-mt-[120px]' : 'top-16 scroll-mt-16'} md:top-16 md:scroll-mt-16 z-20 bg-gray-50/95 dark:bg-[#0e0e0e]/95 backdrop-blur border-b border-gray-200 dark:border-white/10`}>
+                <div className={`md:hidden flex overflow-x-auto scrollbar-hide gap-2 px-3 py-3 ${termoBusca ? 'hidden' : ''}`}>
+                    {[{ id: TODAS, nome: 'Todos' }, ...cardapio].map(cat => {
+                        const Icone = cat.id === TODAS ? LayoutGrid : iconeCategoria(cat.nome);
+                        const ativa = activeCategory === cat.id;
+                        return (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveCategory(cat.id)}
+                                aria-pressed={ativa}
+                                className="w-[76px] shrink-0 flex flex-col items-center gap-1.5 py-1"
+                            >
+                                <span className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors ${ativa
+                                    ? 'bg-[var(--cor-categoria)] text-white shadow-md'
+                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10'}`}>
+                                    <Icone className="w-6 h-6" />
+                                </span>
+                                <span className={`text-[11px] leading-tight text-center line-clamp-2 ${ativa ? 'font-bold text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]' : 'font-medium text-gray-600 dark:text-neutral-400'}`}>
+                                    {cat.nome}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+                <div className="hidden md:flex max-w-7xl mx-auto px-6 py-3 items-center gap-3">
+                    <div className="flex overflow-x-auto gap-2 scrollbar-hide flex-1">
+                        {[{ id: TODAS, nome: 'Todos' }, ...cardapio].map(cat => (
+                            <button
+                                key={cat.id}
+                                onClick={() => setActiveCategory(cat.id)}
+                                className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-semibold transition-colors ${activeCategory === cat.id
+                                    ? 'bg-[var(--cor-categoria)] text-white shadow-md'
+                                    : 'bg-white dark:bg-white/5 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-white/10 hover:border-[var(--cor-categoria)]'
+                                    }`}
+                            >
+                                {cat.nome}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="w-72 shrink-0">{campoBusca}</div>
+                </div>
+            </div>
+
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-14">
+                {/* Mais pedidos (cálculo automático) — ou destaques da casa enquanto não há vendas */}
+                {vitrineDestaque.produtos.length > 0 && !termoBusca && activeCategory === TODAS && (
+                    <section>
+                        <TituloSecao sobretitulo="Os favoritos da casa" titulo={vitrineDestaque.titulo} />
+                        <Carrossel>
+                            {vitrineDestaque.produtos.map((prod: any, i: number) => (
+                                <CardProduto
+                                    key={prod.id}
+                                    className="w-[calc((100%-0.75rem)/2)] sm:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)] shrink-0 snap-start"
+                                    produto={prod}
+                                    categoriaNome={prod.__categoriaNome}
+                                    etiqueta={vitrineDestaque.porVendas && i < 3 ? 'Mais pedido' : undefined}
+                                    quantidade={qtdNoCarrinho(prod.id)}
+                                    acabouDeAdicionar={ultimoAdicionado?.id === prod.id ? ultimoAdicionado?.vez : undefined}
+                                    onAbrir={() => abrirModalAdicionais(prod)}
+                                    onAdicionar={() => adicionarRapido(prod)}
+                                />
+                            ))}
+                        </Carrossel>
+                    </section>
+                )}
+
+                {categoriasVisiveis.length === 0 && (
+                    <div className="text-center py-16">
+                        <Search className="w-10 h-10 text-gray-300 dark:text-neutral-700 mx-auto mb-3" />
+                        <p className="text-gray-500 dark:text-neutral-400 text-sm">
+                            {busca ? `Nenhum produto encontrado para "${busca}"` : 'Nenhum produto disponível no momento'}
+                        </p>
+                    </div>
+                )}
+
+                {categoriasVisiveis.map(cat => (
+                    <section key={cat.id}>
+                        <TituloSecao
+                            sobretitulo={termoBusca ? 'Resultado da busca' : 'Cardápio'}
+                            titulo={cat.nome}
+                            lateral={<span className="text-xs text-gray-400 dark:text-neutral-500 shrink-0">{cat.produtos.length} {cat.produtos.length === 1 ? 'item' : 'itens'}</span>}
+                        />
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5" /* 2 por linha no celular, igual ao carrossel */>
+                            {cat.produtos.map((prod: any) => (
+                                <CardProduto
+                                    key={prod.id}
+                                    produto={prod}
+                                    quantidade={qtdNoCarrinho(prod.id)}
+                                    acabouDeAdicionar={ultimoAdicionado?.id === prod.id ? ultimoAdicionado?.vez : undefined}
+                                    onAbrir={() => abrirModalAdicionais(prod)}
+                                    onAdicionar={() => adicionarRapido(prod)}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                ))}
+            </main>
+
+            <MenuInferior
+                ativo={abaMenu}
+                onInicio={() => { fecharBuscaCelular(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onCardapio={() => { fecharBuscaCelular(); document.getElementById('cardapio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                onBuscar={focarBusca}
+                onSacola={() => setShowCarrinho(true)}
+                onComanda={abrirComanda}
+                itensSacola={cartCount}
+                pedidosComanda={comanda?.pedidos?.length ?? 0}
+                temComanda={!!comanda}
+            />
+
+            <PainelComanda
+                aberto={showComanda}
+                onFechar={() => setShowComanda(false)}
+                comanda={comanda}
+                carregando={carregandoComanda}
+                onDividirConta={features.pagamentos_online ? () => { setShowComanda(false); setShowPaymentModal(true); } : undefined}
+            />
+
+            <PainelContato
+                aberto={showContato}
+                onFechar={() => setShowContato(false)}
+                nomeLoja={nomeLoja}
+                endereco={enderecoLoja}
+                telefone={estabelecimento?.telefone}
+                horarios={obterHorarios(cfg)}
+                textoStatus={statusHorario.texto}
+                statusAberto={statusHorario.aberto}
+                redes={redesDaLoja(cfg)}
+            />
+
+            {/* rodapé (contato/horários) só na vitrine completa — não na busca nem com uma categoria escolhida */}
+            {!termoBusca && activeCategory === TODAS && <RodapeLoja
+                nomeLoja={nomeLoja}
+                endereco={enderecoLoja}
+                telefone={estabelecimento?.telefone}
+                horarios={obterHorarios(cfg)}
+                redes={redesDaLoja(cfg)}
+            />}
+
+            {/* Sacola: gaveta de baixo no celular, painel lateral no computador */}
             {showCarrinho && (
-                <div className="fixed inset-0 z-40 bg-gray-900 bg-opacity-50 flex flex-col justify-end">
-                    <div className="bg-white rounded-t-2xl max-h-[90vh] flex flex-col shadow-xl animate-slide-up">
-                        <div className="p-4 border-b border-gray-100 flex justify-between items-center">
-                            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                                <ShoppingCart className="w-5 h-5 text-blue-600" />
+                <div className="fixed inset-0 z-40 bg-gray-900/60 flex flex-col justify-end lg:flex-row lg:justify-end" onClick={() => setShowCarrinho(false)}>
+                    <div className="bg-white dark:bg-neutral-900 rounded-t-2xl lg:rounded-none max-h-[90vh] lg:max-h-none lg:h-full lg:w-[420px] flex flex-col shadow-xl animate-slide-up lg:animate-slide-in-right" onClick={e => e.stopPropagation()}>
+                        <div className="p-4 border-b border-gray-100 dark:border-neutral-800 flex justify-between items-center">
+                            <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                <ShoppingCart className="w-5 h-5 text-[var(--brand)]" />
                                 Seu Pedido
                             </h2>
-                            <button onClick={() => setShowCarrinho(false)} className="bg-gray-100 p-2 rounded-full">
-                                <X className="w-5 h-5 text-gray-500" />
+                            <button onClick={() => setShowCarrinho(false)} className="bg-gray-100 dark:bg-neutral-800 p-2 rounded-full">
+                                <X className="w-5 h-5 text-gray-500 dark:text-neutral-400" />
                             </button>
                         </div>
 
                         <div className="overflow-y-auto p-4 flex-1 space-y-4">
-                            {carrinho.length === 0 ? (
-                                <div className="text-center py-10 text-gray-400">Seu carrinho está vazio</div>
-                            ) : (
-                                carrinho.map(item => (
-                                    <div key={item.produtoId} className="flex justify-between items-center">
-                                        <div className="flex-1 min-w-0">
-                                            <p className="font-bold text-gray-800">{item.produto.nome}</p>
-                                            {item.adicionaisLabels?.length > 0 && (
-                                                <p className="text-gray-400 text-xs mt-0.5 leading-snug">
-                                                    {item.adicionaisLabels.join(' · ')}
-                                                </p>
-                                            )}
-                                            <p className="text-blue-600 text-sm font-medium mt-0.5">
-                                                {formatBRL((Number(item.produto.precoPromocional || item.produto.preco) + (item.adicionaisTotal ?? 0)) * item.quantidade)}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1">
-                                            <button
-                                                onClick={() => item.quantidade > 1 ? updateQuantity(item.produtoId, -1) : removeItem(item.produtoId)}
-                                                className="w-8 h-8 flex items-center justify-center bg-white rounded shadow-sm text-gray-600 font-bold"
-                                            >
-                                                <Minus className="w-4 h-4" />
-                                            </button>
-                                            <span className="font-bold w-4 text-center">{item.quantidade}</span>
-                                            <button
-                                                onClick={() => updateQuantity(item.produtoId, 1)}
-                                                className="w-8 h-8 flex items-center justify-center bg-white rounded shadow-sm text-blue-600 font-bold"
-                                            >
-                                                <Plus className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-
-                            {/* Histórico / total da comanda (mesa/individual) */}
-                            {comanda && comanda.pedidos?.length > 0 && (
-                                <div className="mt-8 pt-6 border-t border-gray-100">
-                                    <h3 className="text-sm font-bold text-gray-500 uppercase mb-3 text-xs">Total Consumido</h3>
-                                    <div className="flex justify-between items-center mb-4">
-                                        <span className="font-medium text-gray-900">Total da Comanda</span>
-                                        <span className="font-bold text-xl text-green-600">
-                                            {formatBRL(Number(comanda.totalAcumulado))}
-                                        </span>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowPaymentModal(true)}
-                                        className="w-full bg-blue-100 text-blue-700 py-3 rounded-xl font-bold mb-2 hover:bg-blue-200 transition-colors"
-                                    >
-                                        Dividir e Pagar Conta
-                                    </button>
-                                </div>
-                            )}
+                            <CartItemsList
+                                carrinho={carrinho} comanda={comanda} formatBRL={formatBRL}
+                                updateQuantity={updateQuantity} removeItem={removeItem}
+                                onDividirConta={features.pagamentos_online ? () => setShowPaymentModal(true) : undefined}
+                            />
                         </div>
 
-                        <div className="p-4 border-t border-gray-100 bg-gray-50 rounded-t-2xl">
-                            {/* Cupom (apenas quando já existe comanda: mesa/individual) */}
-                            {comanda && (
-                                !cupomAplicado ? (
-                                    <div className="flex gap-2 mb-3">
-                                        <input
-                                            value={cupomInput}
-                                            onChange={e => setCupomInput(e.target.value.toUpperCase())}
-                                            onKeyDown={e => e.key === 'Enter' && aplicarCupom()}
-                                            placeholder="Código do cupom"
-                                            className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none bg-white"
-                                        />
-                                        <button
-                                            onClick={aplicarCupom}
-                                            disabled={validandoCupom || !cupomInput.trim()}
-                                            className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                                        >
-                                            {validandoCupom ? '...' : 'Aplicar'}
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <div className="flex items-center justify-between mb-3 bg-green-50 border border-green-200 rounded-xl px-3 py-2">
-                                        <div>
-                                            <p className="text-xs font-bold text-green-700">🎟️ {cupomAplicado.codigo}</p>
-                                            <p className="text-xs text-green-600">{cupomAplicado.mensagem}</p>
-                                        </div>
-                                        <button onClick={() => { setCupomAplicado(null); setCupomInput(''); }} className="text-green-400 hover:text-green-700 text-sm font-bold">✕</button>
-                                    </div>
-                                )
-                            )}
-
-                            {abaixoDoMinimo && (
-                                <div className="mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
-                                    <p className="text-amber-700 text-sm leading-snug">
-                                        Pedido mínimo: <strong>{formatBRL(pedidoMinimo!)}</strong>
-                                        <br />
-                                        <span className="text-amber-600">Faltam <strong>{formatBRL(faltaParaMinimo)}</strong> para continuar</span>
-                                    </p>
-                                </div>
-                            )}
-                            {cupomAplicado && (
-                                <>
-                                    <div className="flex justify-between items-center mb-1 text-sm">
-                                        <span className="text-gray-500">Subtotal</span>
-                                        <span className="text-gray-500">{formatBRL(cartTotal)}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center mb-2 text-sm">
-                                        <span className="text-green-600 font-medium">Desconto</span>
-                                        <span className="text-green-600 font-medium">- {formatBRL(cupomAplicado.desconto)}</span>
-                                    </div>
-                                </>
-                            )}
-                            <div className="flex justify-between items-center mb-4">
-                                <span className="font-medium text-gray-600">Total do Pedido</span>
-                                <span className="font-bold text-xl text-gray-900">
-                                    {formatBRL(Math.max(0, cartTotal - (cupomAplicado?.desconto ?? 0)))}
-                                </span>
-                            </div>
-                            <button
-                                onClick={enviarPedido}
-                                disabled={sending || carrinho.length === 0 || abaixoDoMinimo}
-                                className="w-full bg-green-600 text-white py-4 rounded-xl font-bold text-lg shadow-lg shadow-green-200 hover:bg-green-700 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-transform active:scale-95"
-                            >
-                                {sending ? (
-                                    <>Enviando... <Loader2 className="animate-spin" /></>
-                                ) : modoDelivery ? (
-                                    <>Ir para Entrega <ArrowRight className="w-5 h-5" /></>
-                                ) : (
-                                    <>Confirmar Pedido <CheckCircle className="w-6 h-6" /></>
-                                )}
-                            </button>
+                        <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 rounded-t-2xl lg:rounded-none">
+                            <CartFooter
+                                comanda={comanda} cupomInput={cupomInput} setCupomInput={setCupomInput}
+                                cupomAplicado={cupomAplicado} setCupomAplicado={setCupomAplicado}
+                                aplicarCupom={aplicarCupom} validandoCupom={validandoCupom}
+                                mostrarCupom={features.relacionamento}
+                                abaixoDoMinimo={abaixoDoMinimo} pedidoMinimo={pedidoMinimo} faltaParaMinimo={faltaParaMinimo}
+                                cartTotal={cartTotal} formatBRL={formatBRL} enviarPedido={enviarPedido}
+                                sending={sending} carrinho={carrinho} modoDelivery={modoDelivery}
+                            />
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* Modal Adicionais */}
+            {/* Detalhe do produto: vídeo/foto + descrição + personalização */}
             {produtoModal && (
-                <div className="fixed inset-0 z-50 bg-gray-900 bg-opacity-70 flex flex-col justify-end">
-                    <div className="bg-white rounded-t-2xl max-h-[90vh] flex flex-col shadow-xl">
-                        <div className="p-4 border-b border-gray-100 flex justify-between items-center">
-                            <div>
-                                <h2 className="text-lg font-bold text-gray-900">{produtoModal.nome}</h2>
-                                <p className="text-sm text-gray-500">Personalize seu pedido</p>
-                            </div>
-                            <button onClick={() => setProdutoModal(null)} className="bg-gray-100 p-2 rounded-full">
-                                <X className="w-5 h-5 text-gray-500" />
-                            </button>
+                <div
+                    className="fixed inset-0 z-50 bg-gray-900/70 flex flex-col justify-end md:items-center md:justify-center md:p-6"
+                    onClick={() => setProdutoModal(null)}
+                >
+                    <div
+                        className="relative bg-white dark:bg-neutral-900 rounded-t-3xl md:rounded-3xl w-full md:max-w-4xl max-h-[92vh] md:max-h-[85vh] flex flex-col md:flex-row overflow-hidden shadow-2xl"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <button
+                            onClick={() => setProdutoModal(null)}
+                            aria-label="Fechar"
+                            className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md text-white flex items-center justify-center"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
+
+                        {/* Mídia: vídeo vertical (9:16) no computador; faixa no celular */}
+                        <div className="w-full md:w-[42%] shrink-0 bg-gray-100 dark:bg-neutral-800 h-56 sm:h-72 md:h-auto md:aspect-[9/16] md:max-h-[85vh]">
+                            <ProdutoMidia produto={produtoModal} />
                         </div>
 
-                        <div className="overflow-y-auto p-4 flex-1 space-y-5">
-                            {produtoModal.adicionalGrupos.map((grupo: any) => {
+                        <div className="flex-1 min-h-0 flex flex-col">
+                        <div className="overflow-y-auto p-5 md:p-7 flex-1 space-y-5">
+                            <div>
+                                {produtoModal.categoria?.nome && (
+                                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)] mb-1">{produtoModal.categoria.nome}</span>
+                                )}
+                                <h2 className="font-loja uppercase text-3xl sm:text-4xl leading-none text-gray-900 dark:text-white pr-10">{produtoModal.nome}</h2>
+                                <div className="flex items-baseline gap-2 mt-1">
+                                    <span className="text-xl font-black text-[var(--destaque-claro)] dark:text-[var(--destaque-escuro)]">{formatBRL(Number(produtoModal.precoPromocional || produtoModal.preco))}</span>
+                                    {produtoModal.precoPromocional && (
+                                        <span className="text-sm text-gray-400 line-through">{formatBRL(Number(produtoModal.preco))}</span>
+                                    )}
+                                </div>
+                                {produtoModal.descricao && (
+                                    <p className="text-sm text-gray-600 dark:text-neutral-400 leading-relaxed mt-3">{produtoModal.descricao}</p>
+                                )}
+                            </div>
+
+                            {produtoModal.ingredientes?.length > 0 && (
+                                <div>
+                                    <h3 className="font-bold text-gray-800 dark:text-white mb-2">Ingredientes</h3>
+                                    <p className="text-xs text-gray-400 dark:text-neutral-500 mb-2">Toque para remover algum ingrediente</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {produtoModal.ingredientes.map((ing: string) => {
+                                            const removido = ingredientesRemovidosModal.includes(ing);
+                                            return (
+                                                <button
+                                                    key={ing}
+                                                    onClick={() => toggleIngredienteRemovido(ing)}
+                                                    className={`px-3 py-1.5 rounded-full text-sm border transition-all ${removido
+                                                        ? 'border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-500 dark:text-red-400 line-through'
+                                                        : 'border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-700 dark:text-neutral-300'
+                                                        }`}
+                                                >
+                                                    {ing}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(produtoModal.adicionalGrupos ?? []).map((grupo: any) => {
                                 const selecionados = selecoes[grupo.id] ?? [];
                                 return (
                                     <div key={grupo.id}>
                                         <div className="flex items-center gap-2 mb-2">
-                                            <h3 className="font-bold text-gray-800">{grupo.nome}</h3>
+                                            <h3 className="font-bold text-gray-800 dark:text-white">{grupo.nome}</h3>
                                             {grupo.obrigatorio
-                                                ? <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-medium">Obrigatório</span>
-                                                : <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Opcional</span>}
+                                                ? <span className="text-xs bg-red-100 dark:bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 rounded-full font-medium">Obrigatório</span>
+                                                : <span className="text-xs bg-gray-100 dark:bg-neutral-800 text-gray-500 dark:text-neutral-400 px-2 py-0.5 rounded-full">Opcional</span>}
                                             {grupo.maxSelecoes > 1 && (
-                                                <span className="text-xs text-gray-400">Até {grupo.maxSelecoes}</span>
+                                                <span className="text-xs text-gray-400 dark:text-neutral-500">Até {grupo.maxSelecoes}</span>
                                             )}
                                         </div>
                                         <div className="space-y-2">
@@ -719,16 +1040,16 @@ export default function LojaPage() {
                                                     <button
                                                         key={opcao.id}
                                                         onClick={() => handleSelecionar(grupo.id, opcao.id, grupo.maxSelecoes)}
-                                                        className={`w-full flex items-center justify-between p-3 rounded-xl border-2 transition-all ${sel ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'}`}
+                                                        className={`w-full flex items-center justify-between p-3 rounded-xl border-2 transition-all ${sel ? 'border-[var(--brand)] bg-[var(--brand)]/10' : 'border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:border-gray-300 dark:hover:border-neutral-600'}`}
                                                     >
                                                         <div className="flex items-center gap-3">
-                                                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${sel ? 'border-blue-500 bg-blue-500' : 'border-gray-300'}`}>
+                                                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${sel ? 'border-[var(--brand)] bg-[var(--brand)]' : 'border-gray-300 dark:border-neutral-600'}`}>
                                                                 {sel && <div className="w-2.5 h-2.5 rounded-full bg-white" />}
                                                             </div>
-                                                            <span className="font-medium text-gray-800">{opcao.nome}</span>
+                                                            <span className="font-medium text-gray-800 dark:text-white">{opcao.nome}</span>
                                                         </div>
                                                         {Number(opcao.preco) > 0 && (
-                                                            <span className="text-blue-600 font-bold text-sm">+{formatBRL(Number(opcao.preco))}</span>
+                                                            <span className="text-[var(--brand)] font-bold text-sm">+{formatBRL(Number(opcao.preco))}</span>
                                                         )}
                                                     </button>
                                                 );
@@ -737,11 +1058,22 @@ export default function LojaPage() {
                                     </div>
                                 );
                             })}
+
+                            <div>
+                                <h3 className="font-bold text-gray-800 dark:text-white mb-2">Observação</h3>
+                                <textarea
+                                    value={observacaoModal}
+                                    onChange={e => setObservacaoModal(e.target.value)}
+                                    placeholder="Ex: sem cebola, ponto da carne bem passado..."
+                                    rows={2}
+                                    className="w-full px-3 py-2 border border-gray-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white rounded-xl text-sm focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)] outline-none resize-none"
+                                />
+                            </div>
                         </div>
 
-                        <div className="p-4 border-t border-gray-100 bg-gray-50">
+                        <div className="p-4 border-t border-gray-100 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900">
                             {(() => {
-                                const totalAdic = produtoModal.adicionalGrupos.flatMap((g: any) =>
+                                const totalAdic = (produtoModal.adicionalGrupos ?? []).flatMap((g: any) =>
                                     (selecoes[g.id] ?? []).map((id: string) => {
                                         const op = g.opcoes.find((o: any) => o.id === id);
                                         return Number(op?.preco ?? 0);
@@ -749,18 +1081,27 @@ export default function LojaPage() {
                                 ).reduce((s: number, v: number) => s + v, 0);
                                 const precoBase = Number(produtoModal.precoPromocional || produtoModal.preco);
                                 return (
-                                    <div className="flex justify-between items-center mb-3">
-                                        <span className="text-gray-600 font-medium">Total do item</span>
-                                        <span className="font-bold text-lg text-gray-900">{formatBRL(precoBase + totalAdic)}</span>
+                                    <div className="flex items-center gap-3">
+                                        <div className="flex items-center bg-white dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl">
+                                            <button onClick={() => setQuantidadeModal(q => Math.max(1, q - 1))} aria-label="Diminuir quantidade" className="w-10 h-12 flex items-center justify-center text-gray-600 dark:text-neutral-300">
+                                                <Minus className="w-4 h-4" />
+                                            </button>
+                                            <span className="w-6 text-center font-bold text-gray-900 dark:text-white">{quantidadeModal}</span>
+                                            <button onClick={() => setQuantidadeModal(q => Math.min(99, q + 1))} aria-label="Aumentar quantidade" className="w-10 h-12 flex items-center justify-center text-gray-600 dark:text-neutral-300">
+                                                <Plus className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                        <button
+                                            onClick={confirmarAdicionais}
+                                            className="flex-1 h-12 bg-[var(--cor-botao)] text-white px-4 rounded-xl font-bold hover:opacity-90 transition active:scale-95 flex items-center justify-between gap-2"
+                                        >
+                                            <span>Adicionar</span>
+                                            <span>{formatBRL((precoBase + totalAdic) * quantidadeModal)}</span>
+                                        </button>
                                     </div>
                                 );
                             })()}
-                            <button
-                                onClick={confirmarAdicionais}
-                                className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-base hover:bg-blue-700 transition-colors active:scale-95"
-                            >
-                                Adicionar ao Pedido
-                            </button>
+                        </div>
                         </div>
                     </div>
                 </div>
@@ -769,48 +1110,48 @@ export default function LojaPage() {
             {/* Modal Pagamento / Divisão de Conta (comanda de mesa/individual) */}
             {showPaymentModal && comanda && (
                 <div className="fixed inset-0 z-50 bg-gray-900 bg-opacity-70 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl w-full max-w-md p-6 animate-slide-up">
+                    <div className="bg-white dark:bg-neutral-900 rounded-2xl w-full max-w-md p-6 animate-slide-up">
                         <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-xl font-bold text-gray-900">Como deseja pagar?</h2>
-                            <button onClick={() => setShowPaymentModal(false)}><X className="text-gray-500" /></button>
+                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Como deseja pagar?</h2>
+                            <button onClick={() => setShowPaymentModal(false)}><X className="text-gray-500 dark:text-neutral-400" /></button>
                         </div>
 
                         <div className="space-y-4 mb-6">
-                            <label className={`flex items-center p-4 border rounded-xl cursor-pointer ${splitOption === 'integral' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
-                                <input type="radio" name="split" value="integral" onChange={() => setSplitOption('integral')} checked={splitOption === 'integral'} className="w-5 h-5 text-blue-600 mr-3" />
+                            <label className={`flex items-center p-4 border rounded-xl cursor-pointer ${splitOption === 'integral' ? 'border-[var(--brand)] bg-[var(--brand)]/10' : 'border-gray-200 dark:border-neutral-700'}`}>
+                                <input type="radio" name="split" value="integral" onChange={() => setSplitOption('integral')} checked={splitOption === 'integral'} className="w-5 h-5 text-[var(--brand)] mr-3" />
                                 <div>
-                                    <p className="font-bold text-gray-900">Valor Integral</p>
-                                    <p className="text-gray-500 text-sm">Pagar a conta inteira</p>
+                                    <p className="font-bold text-gray-900 dark:text-white">Valor Integral</p>
+                                    <p className="text-gray-500 dark:text-neutral-400 text-sm">Pagar a conta inteira</p>
                                 </div>
                             </label>
-                            <label className={`flex items-center p-4 border rounded-xl cursor-pointer ${splitOption === 'pessoas' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
-                                <input type="radio" name="split" value="pessoas" onChange={() => setSplitOption('pessoas')} checked={splitOption === 'pessoas'} className="w-5 h-5 text-blue-600 mr-3" />
+                            <label className={`flex items-center p-4 border rounded-xl cursor-pointer ${splitOption === 'pessoas' ? 'border-[var(--brand)] bg-[var(--brand)]/10' : 'border-gray-200 dark:border-neutral-700'}`}>
+                                <input type="radio" name="split" value="pessoas" onChange={() => setSplitOption('pessoas')} checked={splitOption === 'pessoas'} className="w-5 h-5 text-[var(--brand)] mr-3" />
                                 <div className="flex-1">
-                                    <p className="font-bold text-gray-900">Dividir igualmente</p>
-                                    <p className="text-gray-500 text-sm">Dividir por quantidade de pessoas</p>
+                                    <p className="font-bold text-gray-900 dark:text-white">Dividir igualmente</p>
+                                    <p className="text-gray-500 dark:text-neutral-400 text-sm">Dividir por quantidade de pessoas</p>
                                 </div>
                             </label>
                         </div>
 
                         {splitOption === 'pessoas' && (
-                            <div className="mb-6 bg-gray-50 p-4 rounded-xl flex items-center justify-between">
-                                <span className="font-medium text-gray-700">Número de pessoas</span>
+                            <div className="mb-6 bg-gray-50 dark:bg-neutral-800 p-4 rounded-xl flex items-center justify-between">
+                                <span className="font-medium text-gray-700 dark:text-neutral-300">Número de pessoas</span>
                                 <div className="flex items-center gap-4">
-                                    <button onClick={() => setPeopleCount(Math.max(2, peopleCount - 1))} className="w-8 h-8 bg-white border border-gray-200 rounded-full flex items-center justify-center font-bold text-gray-600">-</button>
-                                    <span className="font-bold text-xl">{peopleCount}</span>
-                                    <button onClick={() => setPeopleCount(peopleCount + 1)} className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center font-bold text-white">+</button>
+                                    <button onClick={() => setPeopleCount(Math.max(2, peopleCount - 1))} className="w-8 h-8 bg-white dark:bg-neutral-700 border border-gray-200 dark:border-neutral-600 rounded-full flex items-center justify-center font-bold text-gray-600 dark:text-neutral-300">-</button>
+                                    <span className="font-bold text-xl dark:text-white">{peopleCount}</span>
+                                    <button onClick={() => setPeopleCount(peopleCount + 1)} className="w-8 h-8 bg-[var(--brand)] rounded-full flex items-center justify-center font-bold text-white">+</button>
                                 </div>
                             </div>
                         )}
 
-                        <div className="pt-4 border-t border-gray-100 flex items-center justify-between mb-6">
-                            <span className="text-gray-600 font-medium">Sua parte:</span>
-                            <span className="text-3xl font-black text-green-600">
+                        <div className="pt-4 border-t border-gray-100 dark:border-neutral-800 flex items-center justify-between mb-6">
+                            <span className="text-gray-600 dark:text-neutral-400 font-medium">Sua parte:</span>
+                            <span className="text-3xl font-black text-green-600 dark:text-green-400">
                                 {formatBRL(splitOption === 'pessoas' ? (Number(comanda.totalAcumulado) / peopleCount) : Number(comanda.totalAcumulado))}
                             </span>
                         </div>
 
-                        <button onClick={handlePagarParcial} disabled={paymentLoading} className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition disabled:opacity-70">
+                        <button onClick={handlePagarParcial} disabled={paymentLoading} className="w-full bg-[var(--brand)] text-white font-bold py-4 rounded-xl shadow-lg hover:opacity-90 transition disabled:opacity-70">
                             {paymentLoading ? 'Processando...' : 'Pagar via PIX'}
                         </button>
                     </div>
@@ -820,39 +1161,39 @@ export default function LojaPage() {
             {/* Modal de Avaliação */}
             {showRatingModal && (
                 <div className="fixed inset-0 z-50 bg-gray-900 bg-opacity-70 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl w-full max-w-md p-6 text-center animate-slide-up">
-                        <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <CheckCircle className="w-8 h-8 text-blue-600" />
+                    <div className="bg-white dark:bg-neutral-900 rounded-2xl w-full max-w-md p-6 text-center animate-slide-up">
+                        <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bg-[var(--brand)]/10">
+                            <CheckCircle className="w-8 h-8 text-[var(--brand)]" />
                         </div>
-                        <h2 className="text-2xl font-bold text-gray-900 mb-2">Pagamento Registrado!</h2>
-                        <p className="text-gray-500 mb-8">Como foi sua experiência com a gente hoje?</p>
+                        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Pagamento Registrado!</h2>
+                        <p className="text-gray-500 dark:text-neutral-400 mb-8">Como foi sua experiência com a gente hoje?</p>
 
                         <div className="space-y-6 text-left mb-8">
                             <div>
-                                <p className="font-medium text-gray-700 mb-2 text-center">Atendimento</p>
+                                <p className="font-medium text-gray-700 dark:text-neutral-300 mb-2 text-center">Atendimento</p>
                                 <div className="flex justify-center gap-2">
                                     {[1, 2, 3, 4, 5].map(star => (
                                         <button key={star} onClick={() => setRatingAtm(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
-                                            <Star className={`w-10 h-10 ${ratingAtm >= star ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />
+                                            <Star className={`w-10 h-10 ${ratingAtm >= star ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200 dark:text-neutral-700'}`} />
                                         </button>
                                     ))}
                                 </div>
                             </div>
                             <div>
-                                <p className="font-medium text-gray-700 mb-2 text-center">Comida / Qualidade</p>
+                                <p className="font-medium text-gray-700 dark:text-neutral-300 mb-2 text-center">Comida / Qualidade</p>
                                 <div className="flex justify-center gap-2">
                                     {[1, 2, 3, 4, 5].map(star => (
                                         <button key={star} onClick={() => setRatingFood(star)} className="focus:outline-none transition-transform hover:scale-110 active:scale-95">
-                                            <Star className={`w-10 h-10 ${ratingFood >= star ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'}`} />
+                                            <Star className={`w-10 h-10 ${ratingFood >= star ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200 dark:text-neutral-700'}`} />
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             <div>
-                                <p className="font-medium text-gray-700 mb-2">Comentários (Opcional)</p>
+                                <p className="font-medium text-gray-700 dark:text-neutral-300 mb-2">Comentários (Opcional)</p>
                                 <textarea
-                                    className="w-full border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                    className="w-full border border-gray-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white rounded-xl p-3 focus:ring-2 focus:ring-[var(--brand)]/40 focus:outline-none"
                                     rows={3}
                                     placeholder="O que você mais gostou?"
                                     value={comentario}
@@ -861,15 +1202,160 @@ export default function LojaPage() {
                             </div>
                         </div>
 
-                        <button onClick={handleAvaliar} disabled={ratingAtm === 0 || ratingFood === 0} className="w-full bg-gray-900 text-white font-bold py-4 rounded-xl disabled:opacity-50 transition active:scale-95">
+                        <button onClick={handleAvaliar} disabled={ratingAtm === 0 || ratingFood === 0} className="w-full bg-gray-900 dark:bg-neutral-700 text-white font-bold py-4 rounded-xl disabled:opacity-50 transition active:scale-95">
                             Enviar Avaliação
                         </button>
-                        <button onClick={() => setShowRatingModal(false)} className="w-full text-gray-500 font-medium py-3 mt-2 hover:text-gray-800">
+                        <button onClick={() => setShowRatingModal(false)} className="w-full text-gray-500 dark:text-neutral-400 font-medium py-3 mt-2 hover:text-gray-800 dark:hover:text-neutral-200">
                             Pular
                         </button>
                     </div>
                 </div>
             )}
+
         </div>
+    );
+}
+
+function CartItemsList({ carrinho, comanda, formatBRL, updateQuantity, removeItem, onDividirConta }: {
+    carrinho: any[]; comanda: any; formatBRL: (v: number) => string;
+    updateQuantity: (produtoId: string, delta: number) => void; removeItem: (produtoId: string) => void;
+    onDividirConta?: () => void;
+}) {
+    return (
+        <>
+            {carrinho.length === 0 ? (
+                <div className="text-center py-10 text-gray-400 dark:text-neutral-500">Sua sacola está vazia</div>
+            ) : (
+                carrinho.map((item, idx) => (
+                    <div key={`${item.produtoId}-${idx}`} className="flex justify-between items-center">
+                        <div className="flex-1 min-w-0">
+                            <p className="font-bold text-gray-800 dark:text-white">{item.produto.nome}</p>
+                            {item.adicionaisLabels?.length > 0 && (
+                                <p className="text-gray-400 dark:text-neutral-500 text-xs mt-0.5 leading-snug">
+                                    {item.adicionaisLabels.join(' · ')}
+                                </p>
+                            )}
+                            {item.ingredientesRemovidos?.length > 0 && (
+                                <p className="text-red-400 dark:text-red-400/80 text-xs mt-0.5 leading-snug">
+                                    Sem: {item.ingredientesRemovidos.join(', ')}
+                                </p>
+                            )}
+                            {item.observacoes && (
+                                <p className="text-gray-400 dark:text-neutral-500 text-xs italic mt-0.5 leading-snug">
+                                    &quot;{item.observacoes}&quot;
+                                </p>
+                            )}
+                            <p className="text-[var(--brand)] text-sm font-medium mt-0.5">
+                                {formatBRL((Number(item.produto.precoPromocional || item.produto.preco) + (item.adicionaisTotal ?? 0)) * item.quantidade)}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 bg-gray-50 dark:bg-neutral-800 rounded-lg p-1">
+                            <button
+                                onClick={() => item.quantidade > 1 ? updateQuantity(item.produtoId, -1) : removeItem(item.produtoId)}
+                                className="w-8 h-8 flex items-center justify-center bg-white dark:bg-neutral-700 rounded shadow-sm text-gray-600 dark:text-neutral-300 font-bold"
+                            >
+                                <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="font-bold w-4 text-center dark:text-white">{item.quantidade}</span>
+                            <button
+                                onClick={() => updateQuantity(item.produtoId, 1)}
+                                className="w-8 h-8 flex items-center justify-center bg-white dark:bg-neutral-700 rounded shadow-sm text-[var(--brand)] font-bold"
+                            >
+                                <Plus className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+                ))
+            )}
+
+        </>
+    );
+}
+
+function CartFooter({
+    comanda, cupomInput, setCupomInput, cupomAplicado, setCupomAplicado, aplicarCupom, validandoCupom, mostrarCupom,
+    abaixoDoMinimo, pedidoMinimo, faltaParaMinimo, cartTotal, formatBRL, enviarPedido, sending, carrinho, modoDelivery,
+}: {
+    comanda: any; cupomInput: string; setCupomInput: (v: string) => void;
+    cupomAplicado: { codigo: string; desconto: number; mensagem: string } | null;
+    setCupomAplicado: (v: { codigo: string; desconto: number; mensagem: string } | null) => void;
+    aplicarCupom: () => void; validandoCupom: boolean; mostrarCupom: boolean;
+    abaixoDoMinimo: boolean; pedidoMinimo: number | null; faltaParaMinimo: number;
+    cartTotal: number; formatBRL: (v: number) => string; enviarPedido: () => void;
+    sending: boolean; carrinho: any[]; modoDelivery: boolean;
+}) {
+    return (
+        <>
+            {/* Cupom (apenas quando já existe comanda: mesa/individual e módulo de relacionamento ligado) */}
+            {comanda && mostrarCupom && (
+                !cupomAplicado ? (
+                    <div className="flex gap-2 mb-3">
+                        <input
+                            value={cupomInput}
+                            onChange={e => setCupomInput(e.target.value.toUpperCase())}
+                            onKeyDown={e => e.key === 'Enter' && aplicarCupom()}
+                            placeholder="Código do cupom"
+                            className="flex-1 px-3 py-2 border border-gray-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)] outline-none bg-white"
+                        />
+                        <button
+                            onClick={aplicarCupom}
+                            disabled={validandoCupom || !cupomInput.trim()}
+                            className="px-4 py-2 bg-[var(--brand)] text-white text-sm font-semibold rounded-lg hover:opacity-90 disabled:opacity-50 transition-colors"
+                        >
+                            {validandoCupom ? '...' : 'Aplicar'}
+                        </button>
+                    </div>
+                ) : (
+                    <div className="flex items-center justify-between mb-3 bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 rounded-xl px-3 py-2">
+                        <div>
+                            <p className="text-xs font-bold text-green-700 dark:text-green-400">🎟️ {cupomAplicado.codigo}</p>
+                            <p className="text-xs text-green-600 dark:text-green-500">{cupomAplicado.mensagem}</p>
+                        </div>
+                        <button onClick={() => { setCupomAplicado(null); setCupomInput(''); }} className="text-green-400 hover:text-green-700 text-sm font-bold">✕</button>
+                    </div>
+                )
+            )}
+
+            {abaixoDoMinimo && (
+                <div className="mb-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 flex items-start gap-2">
+                    <p className="text-amber-700 dark:text-amber-400 text-sm leading-snug">
+                        Pedido mínimo: <strong>{formatBRL(pedidoMinimo!)}</strong>
+                        <br />
+                        <span className="text-amber-600 dark:text-amber-500">Faltam <strong>{formatBRL(faltaParaMinimo)}</strong> para continuar</span>
+                    </p>
+                </div>
+            )}
+            {cupomAplicado && (
+                <>
+                    <div className="flex justify-between items-center mb-1 text-sm">
+                        <span className="text-gray-500 dark:text-neutral-400">Subtotal</span>
+                        <span className="text-gray-500 dark:text-neutral-400">{formatBRL(cartTotal)}</span>
+                    </div>
+                    <div className="flex justify-between items-center mb-2 text-sm">
+                        <span className="text-green-600 dark:text-green-400 font-medium">Desconto</span>
+                        <span className="text-green-600 dark:text-green-400 font-medium">- {formatBRL(cupomAplicado.desconto)}</span>
+                    </div>
+                </>
+            )}
+            <div className="flex justify-between items-center mb-4">
+                <span className="font-medium text-gray-600 dark:text-neutral-400">Total do Pedido</span>
+                <span className="font-bold text-xl text-gray-900 dark:text-white">
+                    {formatBRL(Math.max(0, cartTotal - (cupomAplicado?.desconto ?? 0)))}
+                </span>
+            </div>
+            <button
+                onClick={enviarPedido}
+                disabled={sending || carrinho.length === 0 || abaixoDoMinimo}
+                className="w-full bg-[var(--cor-botao)] text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-transform active:scale-95"
+            >
+                {sending ? (
+                    <>Enviando... <Loader2 className="animate-spin" /></>
+                ) : modoDelivery ? (
+                    <>Ir para Entrega <ArrowRight className="w-5 h-5" /></>
+                ) : (
+                    <>Confirmar Pedido <CheckCircle className="w-6 h-6" /></>
+                )}
+            </button>
+        </>
     );
 }

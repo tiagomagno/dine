@@ -1,0 +1,41 @@
+name: "🚀 Nova funcionalidade"
+description: Propor uma funcionalidade nova
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: Qual problema essa funcionalidade resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: escopo
+    attributes:
+      label: Escopo
+      description: O que está dentro e fora do escopo desta funcionalidade
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Critérios de aceite
+      description: Como saber que a funcionalidade está pronta?
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afetada
+      options:
+        - Backend
+        - Frontend
+        - Backend + Frontend
+        - Banco de dados
+        - Infra / Deploy
+    validations:
+      required: true

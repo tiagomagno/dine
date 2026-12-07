@@ -1,9 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { useEffect, useState, useRef } from 'react';
+import toast from 'react-hot-toast';
 import PainelSidebar from '@/components/PainelSidebar';
 import Header from '@/components/Header';
+import { featureForPath, fetchFeatureFlags, DEFAULT_FEATURES, FEATURE_LABELS, type FeatureKey } from '@/lib/features';
 
 export default function PainelLayout({
     children,
@@ -11,10 +13,19 @@ export default function PainelLayout({
     children: React.ReactNode;
 }) {
     const router = useRouter();
+    const pathname = usePathname();
+    const [features, setFeatures] = useState<Record<FeatureKey, boolean>>(DEFAULT_FEATURES);
+    const [featuresCarregadas, setFeaturesCarregadas] = useState(false);
     const [userName, setUserName] = useState('Gestor');
+    const [nomeCompleto, setNomeCompleto] = useState('');
     const [userRole, setUserRole] = useState('Painel');
     const [needsConfig, setNeedsConfig] = useState(false);
     const [isDeliveryOnly, setIsDeliveryOnly] = useState(false);
+    const [estabelecimentoId, setEstabelecimentoId] = useState<string | undefined>(undefined);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [slug, setSlug] = useState<string | undefined>(undefined);
+    const [lojaCfg, setLojaCfg] = useState<Record<string, unknown> | null>(null);
+    const [pausandoLoja, setPausandoLoja] = useState(false);
 
     useEffect(() => {
         const token = localStorage.getItem('token');
@@ -22,6 +33,10 @@ export default function PainelLayout({
             router.replace('/auth/login');
             return;
         }
+
+        fetchFeatureFlags(token)
+            .then(setFeatures)
+            .finally(() => setFeaturesCarregadas(true));
 
         const fetchUser = async () => {
             try {
@@ -39,18 +54,22 @@ export default function PainelLayout({
                     if (data.nome) {
                         // Pega o primeiro nome
                         setUserName(data.nome.split(' ')[0]);
+                        setNomeCompleto(data.nome);
                     }
                     // ── Verificação completa: todos os campos obrigatórios do formulário ──
                     // Os dados podem vir das colunas diretas do banco OU do JSON `configuracoes`
                     // (salvo via endpoint /api/auth/me/estabelecimento)
-                    const est = data.estabelecimento;
+                    const est = data.workspaces?.[0]?.estabelecimento;
+                    if (est?.id) setEstabelecimentoId(est.id);
+                    if (est?.slug) setSlug(est.slug);
                     let cfg: any = {};
                     try {
                         cfg = typeof est?.configuracoes === 'string' ? JSON.parse(est.configuracoes) : (est?.configuracoes || {});
                     } catch (e) {
                         cfg = {};
                     }
-                    
+                    setLojaCfg(cfg);
+
                     const aceitaDelivery = cfg.aceitaDelivery ?? (est?.operaDelivery || false);
                     const aceitaConsumoLocal = cfg.aceitaConsumoLocal ?? (est?.operaLocal || est?.operaHospedado || false);
                     
@@ -88,9 +107,7 @@ export default function PainelLayout({
                         temEstado &&
                         temTelefone;
 
-                    if (!isFullyConfigured) {
-                        setNeedsConfig(true);
-                    }
+                    setNeedsConfig(!isFullyConfigured);
                 }
             } catch (error) {
                 console.error('Erro ao buscar dados do usuário no header do painel:', error);
@@ -98,27 +115,83 @@ export default function PainelLayout({
         };
 
         fetchUser();
+        // Configurações salvas em outra tela do painel: relê sem recarregar
+        window.addEventListener('dine:estabelecimento-atualizado', fetchUser);
+        return () => window.removeEventListener('dine:estabelecimento-atualizado', fetchUser);
     }, [router]);
 
+    // Bloqueia navegação direta (URL, favorito, link antigo) pra uma rota de
+    // feature desativada — some do menu não é suficiente, quem digitar a
+    // URL também precisa ser barrado.
+    const avisoMostradoRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!featuresCarregadas) return;
+        const feature = featureForPath(pathname);
+        if (feature && !features[feature] && avisoMostradoRef.current !== pathname) {
+            avisoMostradoRef.current = pathname;
+            toast.error(`${FEATURE_LABELS[feature]} está desativado nesta conta.`);
+            router.replace('/admin/dashboard');
+        }
+    }, [pathname, features, featuresCarregadas, router]);
+
+    const togglePausaLoja = async () => {
+        if (!lojaCfg) return;
+        const novoValor = !(lojaCfg.pausaManual === true);
+        setPausandoLoja(true);
+        try {
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+            const baseUrl = apiUrl.replace(/\/api\/?$/, '');
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${baseUrl}/api/auth/me/estabelecimento`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ pausaManual: novoValor }),
+            });
+            if (!res.ok) throw new Error();
+            setLojaCfg(prev => ({ ...(prev || {}), pausaManual: novoValor }));
+            toast.success(novoValor ? 'Loja pausada — não está recebendo novos pedidos' : 'Loja reaberta para novos pedidos');
+        } catch (error) {
+            console.error('Erro ao atualizar status da loja:', error);
+            toast.error('Erro ao atualizar status da loja');
+        } finally {
+            setPausandoLoja(false);
+        }
+    };
+
     return (
-        <div className="min-h-screen flex bg-gray-50">
-            <PainelSidebar isDeliveryOnly={isDeliveryOnly} />
+        <div className="painel min-h-screen flex bg-gray-50 text-gray-900">
+            <PainelSidebar
+                isDeliveryOnly={isDeliveryOnly}
+                mobileOpen={mobileMenuOpen}
+                onMobileClose={() => setMobileMenuOpen(false)}
+                features={features}
+            />
             <div className="flex-1 flex flex-col min-w-0">
-                <Header userName={userName} userRole={userRole} />
+                <Header
+                    userName={userName}
+                    nomeCompleto={nomeCompleto}
+                    userRole={userRole}
+                    estabelecimentoId={estabelecimentoId}
+                    onMenuClick={() => setMobileMenuOpen(true)}
+                    slug={slug}
+                    lojaCfg={lojaCfg}
+                    pausandoLoja={pausandoLoja}
+                    onTogglePausaLoja={togglePausaLoja}
+                />
 
                 {needsConfig && (
-                    <div className="bg-[#FF5C01]/10 border-b border-[#FF5C01]/20 px-6 py-3 flex items-center justify-between gap-4 relative z-10 transition-all">
+                    <div className="bg-[#e9463c]/10 border-b border-[#e9463c]/20 px-6 py-3 flex items-center justify-between gap-4 relative z-10 transition-all">
                         <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-[#FF5C01]/20 flex items-center justify-center shrink-0">
-                                <span className="material-symbols-outlined text-[#FF5C01] text-sm">warning</span>
+                            <div className="w-8 h-8 rounded-full bg-[#e9463c]/20 flex items-center justify-center shrink-0">
+                                <span className="material-symbols-outlined text-[#e9463c] text-sm">warning</span>
                             </div>
-                            <p className="text-sm font-medium text-[#FF5C01] mb-0">
+                            <p className="text-sm font-medium text-[#e9463c] mb-0">
                                 Sua conta de estabelecimento ainda não está configurada por completo.
                             </p>
                         </div>
                         <a
-                            href="/boas-vindas/completar-perfil"
-                            className="shrink-0 bg-[#FF5C01] hover:bg-[#e05101] text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors"
+                            href="/boas-vindas"
+                            className="shrink-0 bg-[#e9463c] hover:bg-[#d42e24] text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors"
                         >
                             Completar Perfil
                         </a>

@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Prisma } from '@prisma/client';
+type Decimal = Prisma.Decimal;
 
 /**
  * Gera um código único para comanda
@@ -35,4 +36,21 @@ export function calcularTotalComanda(pedidos: Array<{ total: number | string | D
     return pedidos.reduce((acc, pedido) => {
         return acc + Number(pedido.total);
     }, 0);
+}
+
+/**
+ * Recalcula e grava `totalEstimado` da comanda: pedidos válidos (não
+ * cancelados/recusados) + taxa de entrega − desconto. Chamado ao criar pedido
+ * e ao cancelar/recusar; sem isso o campo ficava em 0 (default) até o
+ * pagamento — garçom e caixa mostravam R$ 0,00. Origem: commit b648280
+ * (branch spec/checkout-loja-publica, nunca integrado).
+ */
+export async function recalcularTotalComanda(comandaId: string): Promise<void> {
+    const comanda = await prisma.comanda.findUnique({
+        where: { id: comandaId },
+        include: { pedidos: { where: { status: { notIn: ['cancelado', 'recusado'] } } } },
+    });
+    if (!comanda) return;
+    const total = calcularTotalComanda(comanda.pedidos) + Number(comanda.taxaEntrega) - Number(comanda.desconto);
+    await prisma.comanda.update({ where: { id: comandaId }, data: { totalEstimado: total } });
 }

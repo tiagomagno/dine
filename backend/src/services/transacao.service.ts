@@ -104,14 +104,14 @@ export class TransacaoService {
     private async _propagarPagamentoParaPedidos(transacao: { comandaId: string; pedidoId: string | null }) {
         if (transacao.pedidoId) {
             const pedido = await prisma.pedido.findUnique({ where: { id: transacao.pedidoId } });
-            if (pedido && ['criado', 'aguardando_pagamento'].includes(pedido.status)) {
+            if (pedido && ['recebido', 'aguardando_pagamento'].includes(pedido.status)) {
                 await pedidoService.atualizarStatus(transacao.pedidoId, 'pago');
             }
             return;
         }
 
         const pedidos = await prisma.pedido.findMany({
-            where: { comandaId: transacao.comandaId, status: { in: ['criado', 'aguardando_pagamento'] } },
+            where: { comandaId: transacao.comandaId, status: { in: ['recebido', 'aguardando_pagamento'] } },
         });
         for (const pedido of pedidos) {
             await pedidoService.atualizarStatus(pedido.id, 'pago');

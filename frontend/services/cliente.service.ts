@@ -7,7 +7,18 @@ import api from '@/lib/api';
 export const clienteService = {
     resolverLoja: async (slug: string) => {
         const response = await api.get(`/cardapio/loja/${slug}`);
-        return response.data as { id: string; nome: string; configuracoes: Record<string, unknown> };
+        return response.data as { id: string; nome: string; telefone: string | null; endereco?: string | null; cidade?: string | null; estado?: string | null; configuracoes: Record<string, unknown> };
+    },
+
+    /** "Mais pedidos" (ids) e selo de nota (null abaixo de 5 avaliações) */
+    destaquesLoja: async (slug: string) => {
+        const response = await api.get(`/cardapio/loja/${slug}/destaques`);
+        return response.data as { maisPedidos: string[]; avaliacao: { media: number; total: number } | null };
+    },
+
+    listarBanners: async (slug: string) => {
+        const response = await api.get(`/cardapio/loja/${slug}/banners`);
+        return response.data as Array<{ id: string; imagemUrl: string; titulo?: string; subtitulo?: string; cupomCodigo?: string; linkUrl?: string }>;
     },
 
     escanearMesa: async (estabelecimentoId: string, mesaId: string) => {
@@ -30,7 +41,7 @@ export const clienteService = {
         return response.data;
     },
 
-    validarCupom: async (dados: { codigo: string; estabelecimentoId: string; total: number }) => {
+    validarCupom: async (dados: { codigo: string; estabelecimentoId: string; total: number; taxaEntrega?: number }) => {
         const response = await api.post('/cupons/validar', dados);
         return response.data as { valido: boolean; cupomId: string; desconto: number; tipo: string; mensagem: string };
     },

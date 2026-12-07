@@ -19,12 +19,17 @@ import gatewayRoutes from './gateway.routes.js';
 import pagamentoRoutes from './pagamento.routes.js';
 import avaliacaoRoutes from './avaliacao.routes.js';
 import cupomRoutes from './cupom.routes.js';
+import areaEntregaRoutes from './areaEntrega.routes.js';
+import bannerRoutes from './banner.routes.js';
+import usuarioRoutes from './usuario.routes.js';
 import expedicaoRoutes from './expedicao.routes.js';
 import transacaoRoutes from './transacao.routes.js';
 import entregadorRoutes from './entregador.routes.js';
 import automacaoRoutes from './automacao.routes.js';
 import crmRoutes from './crm.routes.js';
 import omnichannelRoutes from './omnichannel.routes.js';
+import featureRoutes from './feature.routes.js';
+import { requireFeature } from '../middlewares/feature.middleware.js';
 import prisma from '../config/database.js';
 import bcrypt from 'bcryptjs';
 
@@ -78,19 +83,35 @@ router.use('/superadmin', superAdminRoutes);
 // Rotas de Assinatura (SaaS)
 router.use('/assinaturas', assinaturaRoutes);
 
-// Rotas do Gateway BYOG
-router.use('/gateways', gatewayRoutes);
+// ---- Módulos opcionais (feature flags globais, ver featureFlag.service.ts) ----
+// Desligados no lançamento (exceto reservas/fila, que ficam em gestor.routes):
+// a rota inteira responde 403 enquanto a feature estiver desativada.
 
-// Modulos Fase 1 (SaaS Evolution)
-router.use('/pagamentos-parciais', pagamentoRoutes);
-router.use('/avaliacoes', avaliacaoRoutes);
-router.use('/cupons', cupomRoutes);
-router.use('/expedicao', expedicaoRoutes);
+// Pagamentos online (gateway BYOG, pagamento pelo app do cliente)
+router.use('/gateways', requireFeature('pagamentos_online'), gatewayRoutes);
+router.use('/pagamentos-parciais', requireFeature('pagamentos_online'), pagamentoRoutes);
+
+// Relacionamento (avaliações, cupons, CRM, automações)
+router.use('/avaliacoes', requireFeature('relacionamento'), avaliacaoRoutes);
+router.use('/cupons', requireFeature('relacionamento'), cupomRoutes);
+router.use('/crm', crmRoutes); // já protegido por requireFeature('relacionamento') internamente
+router.use('/automacoes', requireFeature('relacionamento'), automacaoRoutes);
+
+// Delivery (áreas de entrega, entregadores/corridas, expedição)
+router.use('/areas-entrega', requireFeature('delivery'), areaEntregaRoutes);
+router.use('/delivery', requireFeature('delivery'), entregadorRoutes);
+router.use('/expedicao', expedicaoRoutes); // já protegido por requireFeature('delivery') internamente
+
+// Canais externos (iFood etc.)
+router.use('/omnichannel', requireFeature('omnichannel'), omnichannelRoutes);
+
+// ---- Núcleo (sempre ligado) ----
+// Transações: registro manual de pagamento na casa é núcleo; só o webhook
+// do gateway fica atrás de 'pagamentos_online' (ver transacao.routes.ts)
 router.use('/transacoes', transacaoRoutes);
-router.use('/delivery', entregadorRoutes);
-router.use('/automacoes', automacaoRoutes);
-router.use('/crm', crmRoutes);
-router.use('/omnichannel', omnichannelRoutes);
+router.use('/banners', bannerRoutes);
+router.use('/usuarios', usuarioRoutes);
+router.use('/features', featureRoutes);
 
 import { logger } from '../utils/logger.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
@@ -125,7 +146,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user1 = await prisma.usuario.findUnique({ where: { email: 'carlos@bar.com' } });
     if (!user1) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab1.id } }, nome: 'Carlos Almeida', email: 'carlos@bar.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab1.id, tipo: 'admin' } }, nome: 'Carlos Almeida', email: 'carlos@bar.com', senhaHash }
         });
     }
 
@@ -155,7 +176,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user2 = await prisma.usuario.findUnique({ where: { email: 'mariana@rest.com' } });
     if (!user2) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab2.id } }, nome: 'Mariana Lopes', email: 'mariana@rest.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab2.id, tipo: 'admin' } }, nome: 'Mariana Lopes', email: 'mariana@rest.com', senhaHash }
         });
     }
 
@@ -181,7 +202,7 @@ router.post('/seed-personas', asyncHandler(async (_req, res) => {
     const user3 = await prisma.usuario.findUnique({ where: { email: 'ricardo@mix.com' } });
     if (!user3) {
         await prisma.usuario.create({
-            data: { estabelecimento: { connect: { id: estab3.id } }, nome: 'Ricardo', email: 'ricardo@mix.com', senhaHash, tipo: 'admin' }
+            data: { estabelecimentos: { create: { estabelecimentoId: estab3.id, tipo: 'admin' } }, nome: 'Ricardo', email: 'ricardo@mix.com', senhaHash }
         });
     }
 

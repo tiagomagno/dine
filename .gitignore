@@ -8,6 +8,11 @@ vendor/
 coverage/
 *.log
 
+# onp-spec — artefatos transitórios do verify, não são a prova (essa fica em .spec/verification/<feature>.json)
+.spec/verification/raw.json
+.spec/verification/raw-backend.json
+.spec/verification/raw-frontend.json
+
 # Production
 build/
 dist/
@@ -55,10 +60,10 @@ temp/
 *.tsbuildinfo
 
 # PWA
-public/sw.js
-public/workbox-*.js
-public/worker-*.js
-public/fallback-*.js
+frontend/public/sw.js
+frontend/public/workbox-*.js
+frontend/public/worker-*.js
+frontend/public/fallback-*.js
 
 # Uploads
 uploads/

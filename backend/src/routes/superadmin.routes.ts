@@ -56,4 +56,16 @@ router.get('/usuarios', superAdminController.listarUsuarios);
  */
 router.post('/criar-superadmin', superAdminController.criarSuperAdmin);
 
+/**
+ * @route GET /api/superadmin/features
+ * @desc Estado atual das features controláveis da plataforma
+ */
+router.get('/features', superAdminController.listarFeatures);
+
+/**
+ * @route PUT /api/superadmin/features/:chave
+ * @desc Liga/desliga uma feature globalmente
+ */
+router.put('/features/:chave', superAdminController.atualizarFeature);
+
 export default router;

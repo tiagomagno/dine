@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as clienteController from '../controllers/cliente.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
+import { clienteAuthMiddleware } from '../middlewares/auth.middleware.js';
 import {
     escanearQRCodeSchema,
     criarComandaClienteSchema,
@@ -72,21 +73,21 @@ router.post('/delivery/login', validate(loginClienteDeliverySchema), clienteCont
 
 /**
  * @route GET /api/cliente/delivery/:id
- * @desc Buscar dados do cliente
+ * @desc Buscar dados do cliente (exige sessão do próprio cliente)
  */
-router.get('/delivery/:id', validate(buscarClienteSchema), clienteController.buscarCliente);
+router.get('/delivery/:id', clienteAuthMiddleware, validate(buscarClienteSchema), clienteController.buscarCliente);
 
 /**
  * @route GET /api/cliente/delivery/:clienteId/enderecos
- * @desc Listar endereços salvos do cliente
+ * @desc Listar endereços salvos do cliente (exige sessão do próprio cliente)
  */
-router.get('/delivery/:clienteId/enderecos', validate(listarEnderecosClienteSchema), clienteController.listarEnderecos);
+router.get('/delivery/:clienteId/enderecos', clienteAuthMiddleware, validate(listarEnderecosClienteSchema), clienteController.listarEnderecos);
 
 /**
  * @route POST /api/cliente/delivery/enderecos
- * @desc Adicionar endereço ao cliente
+ * @desc Adicionar endereço ao cliente da sessão (exige sessão do próprio cliente)
  */
-router.post('/delivery/enderecos', validate(criarEnderecoClienteSchema), clienteController.adicionarEndereco);
+router.post('/delivery/enderecos', clienteAuthMiddleware, validate(criarEnderecoClienteSchema), clienteController.adicionarEndereco);
 
 /**
  * @route POST /api/cliente/delivery/pedido

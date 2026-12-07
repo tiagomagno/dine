@@ -41,6 +41,8 @@ export const criarPedidoClienteSchema = z.object({
                 produtoId: z.string().uuid('ID do produto inválido'),
                 quantidade: z.number().int().positive('Quantidade deve ser maior que zero'),
                 observacoes: z.string().optional(),
+                adicionaisIds: z.array(z.string().uuid()).optional(),
+                ingredientesRemovidos: z.array(z.string()).optional(),
             })
         ).min(1, 'É necessário pelo menos um item no pedido'),
         observacoes: z.string().optional(),
@@ -76,7 +78,10 @@ export const loginClienteDeliverySchema = z.object({
 
 export const criarEnderecoClienteSchema = z.object({
     body: z.object({
-        clienteId: z.string().uuid('ID do cliente inválido'),
+        // clienteId é ignorado se enviado — o endereço é sempre criado para o
+        // cliente autenticado na sessão (clienteAuthMiddleware), nunca para um
+        // clienteId arbitrário vindo do body.
+        clienteId: z.string().uuid('ID do cliente inválido').optional(),
         cep: z.string().min(8, 'CEP inválido'),
         logradouro: z.string().min(2, 'Logradouro é obrigatório'),
         numero: z.string().min(1, 'Número é obrigatório'),
@@ -114,14 +119,19 @@ export const iniciarPedidoDeliverySchema = z.object({
                 produtoId: z.string().uuid('ID do produto inválido'),
                 quantidade: z.number().int().positive(),
                 observacoes: z.string().optional(),
+                adicionaisIds: z.array(z.string().uuid()).optional(),
+                ingredientesRemovidos: z.array(z.string()).optional(),
             })
         ).min(1, 'É necessário pelo menos um item no pedido'),
         observacoes: z.string().optional(),
         formaPagamento: z.enum(['imediato', 'final']).optional(),
         taxaEntrega: z.number().min(0).optional(),
         metodoPagamento: z.enum(['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']).optional(),
+        cupomCodigo: z.string().optional(),
+        modalidadeEntrega: z.enum(['delivery', 'retirada']).optional(),
+        agendadoPara: z.string().datetime().optional(),
     }).refine(
-        (data) => data.enderecoId || data.endereco,
+        (data) => data.modalidadeEntrega === 'retirada' || data.enderecoId || data.endereco,
         { message: 'Informe um endereço ou selecione um endereço salvo', path: ['endereco'] }
     ),
 });

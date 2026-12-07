@@ -1,5 +1,7 @@
 # Módulo: Cupons
 
+> **Status (2026-12-06):** ⏸️ **Desligado no lançamento** — flag `relacionamento`; o campo de cupom some da loja pública (ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md)).
+
 > 2026-06-30
 
 ---

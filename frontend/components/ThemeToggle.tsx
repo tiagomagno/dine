@@ -3,8 +3,8 @@
 import * as React from 'react';
 import { useTheme } from 'next-themes';
 
-export function ThemeToggle() {
-    const { theme, setTheme } = useTheme();
+export function ThemeToggle({ onToggle }: { onToggle?: () => void } = {}) {
+    const { resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = React.useState(false);
 
     // Evita FOUC
@@ -18,11 +18,11 @@ export function ThemeToggle() {
 
     return (
         <button
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onClick={() => { setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'); onToggle?.(); }}
             className="flex items-center justify-center w-9 h-9 rounded-full transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400"
             aria-label="Toggle Theme"
         >
-            {theme === 'dark' ? (
+            {resolvedTheme === 'dark' ? (
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="5" />
                     <line x1="12" y1="1" x2="12" y2="3" />

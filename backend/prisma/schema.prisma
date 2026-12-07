@@ -7,7 +7,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model Estabelecimento {
@@ -31,7 +30,7 @@ model Estabelecimento {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  usuarios           Usuario[]
+  usuarios           UsuarioEstabelecimento[]
   categorias         Categoria[]
   comandas           Comanda[]
   mesas              Mesa[]
@@ -45,8 +44,49 @@ model Estabelecimento {
   cupons             Cupom[]
   regrasAutomacao    RegraAutomacao[]
   canaisExternos     CanalExterno[]
+  areasEntrega       AreaEntrega[]
+  banners            Banner[]
 
   @@map("estabelecimentos")
+}
+
+model AreaEntrega {
+  id                String   @id @default(uuid())
+  estabelecimentoId String   @map("estabelecimento_id")
+  bairro            String
+  taxaEntrega       Decimal  @map("taxa_entrega") @db.Decimal(10, 2)
+  pedidoMinimo      Decimal? @map("pedido_minimo") @db.Decimal(10, 2)
+  tempoEstimadoMin  Int      @map("tempo_estimado_min")
+  ativo             Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+
+  @@unique([estabelecimentoId, bairro])
+  @@index([estabelecimentoId])
+  @@map("areas_entrega")
+}
+
+model Banner {
+  id                String    @id @default(uuid())
+  estabelecimentoId String    @map("estabelecimento_id")
+  imagemUrl         String    @map("imagem_url")
+  titulo            String?
+  subtitulo         String?
+  cupomCodigo       String?   @map("cupom_codigo")
+  linkUrl           String?   @map("link_url")
+  ordem             Int       @default(0)
+  ativo             Boolean   @default(true)
+  dataInicio        DateTime? @map("data_inicio")
+  dataFim           DateTime? @map("data_fim")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+
+  @@index([estabelecimentoId])
+  @@map("banners")
 }
 
 model Cupom {
@@ -76,30 +116,53 @@ model Cupom {
 enum TipoCupom {
   percentual
   fixo
+  frete_gratis
 }
 
 model Usuario {
-  id                String      @id @default(uuid())
-  estabelecimentoId String?     @map("estabelecimento_id")
-  nome              String
-  telefone          String?
-  email             String?     @unique
-  senhaHash         String?     @map("senha_hash")
-  codigoAcesso      String?     @unique @map("codigo_acesso")
-  tipo              TipoUsuario
+  id                   String      @id @default(uuid())
+  nome                 String
+  telefone             String?
+  email                String?     @unique
+  senhaHash            String?     @map("senha_hash")
+  codigoAcesso         String?     @unique @map("codigo_acesso")
+  provider             ProviderAuth @default(local)
+  providerId           String?      @map("provider_id")
   ativo                Boolean           @default(true)
+  isSuperAdmin         Boolean           @default(false) @map("is_superadmin")
   statusEntregador     StatusEntregador? @map("status_entregador")
   ultimoAcesso         DateTime?         @map("ultimo_acesso")
   createdAt            DateTime          @default(now()) @map("created_at")
   updatedAt            DateTime          @updatedAt @map("updated_at")
 
-  estabelecimento        Estabelecimento?        @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+  estabelecimentos       UsuarioEstabelecimento[]
   historicoStatus        HistoricoStatusPedido[]
   avaliacoesRecebidas    Avaliacao[]
   corridasComoEntregador Corrida[]               @relation("EntregadorCorridas")
   localizacoes           LocalizacaoEntregador[]
+  reservasCriadas        Reserva[]               @relation("ReservasCriadas")
 
+  @@unique([provider, providerId])
   @@map("usuarios")
+}
+
+enum ProviderAuth {
+  local
+  google
+  microsoft
+}
+
+model UsuarioEstabelecimento {
+  id                String   @id @default(uuid())
+  usuarioId         String   @map("usuario_id")
+  estabelecimentoId String   @map("estabelecimento_id")
+  tipo              TipoUsuario
+  
+  usuario           Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  estabelecimento   Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, estabelecimentoId])
+  @@map("usuario_estabelecimentos")
 }
 
 enum TipoUsuario {
@@ -132,6 +195,7 @@ model Mesa {
   estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
   comandas        Comanda[]
   grupos          MesaGrupo[]
+  reservas        Reserva[]
 
   @@unique([estabelecimentoId, numero])
   @@map("mesas")
@@ -189,6 +253,7 @@ model Categoria {
 enum DestinoCategoria {
   BAR
   COZINHA
+  SOBREMESAS
 }
 
 model Produto {
@@ -201,6 +266,7 @@ model Produto {
   precoPromocional  Decimal? @map("preco_promocional") @db.Decimal(10, 2)
   imagemUrl         String?  @map("imagem_url")
   videoUrl          String?  @map("video_url")
+  ingredientes      String[] @default([])
   disponivel        Boolean  @default(true)
   destaque          Boolean  @default(false)
   ordem             Int      @default(0)
@@ -282,6 +348,7 @@ model Comanda {
   canceladaAt       DateTime?       @map("cancelada_at")
   clienteId         String?         @map("cliente_id")
   enderecoEntregaId String?         @map("endereco_entrega_id")
+  modalidadeEntrega ModalidadeEntrega @default(delivery) @map("modalidade_entrega")
   taxaEntrega       Decimal         @default(0) @map("taxa_entrega") @db.Decimal(10, 2)
   metodoPagamento   String?         @map("metodo_pagamento") // pix | dinheiro | cartao_credito | cartao_debito
   cupomId           String?         @map("cupom_id")
@@ -324,6 +391,11 @@ enum TipoComanda {
   delivery
 }
 
+enum ModalidadeEntrega {
+  delivery
+  retirada
+}
+
 enum FormaPagamento {
   imediato
   final
@@ -333,21 +405,24 @@ model Pedido {
   id              String            @id @default(uuid())
   comandaId       String            @map("comanda_id")
   numeroPedido    Int               @map("numero_pedido")
-  status          StatusPedido      @default(criado)
+  status          StatusPedido      @default(recebido)
   destino         DestinoCategoria?
   total           Decimal           @db.Decimal(10, 2)
   observacoes     String?
+  agendadoPara    DateTime?         @map("agendado_para")
   aprovadoPor     String?           @map("aprovado_por")
   aprovadoAt      DateTime?         @map("aprovado_at")
   metodoPagamento String?           @map("metodo_pagamento")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
+  confirmadoAt    DateTime?         @map("confirmado_at")
   pagoAt          DateTime?         @map("pago_at")
   emPreparoAt     DateTime?         @map("em_preparo_at")
   prontoAt        DateTime?         @map("pronto_at")
-  emExpedicaoAt   DateTime?         @map("em_expedicao_at")
+  saiuParaEntregaAt DateTime?       @map("saiu_para_entrega_at")
   entregueAt      DateTime?         @map("entregue_at")
   canceladoAt     DateTime?         @map("cancelado_at")
+  recusadoAt      DateTime?         @map("recusado_at")
 
   comanda    Comanda                 @relation(fields: [comandaId], references: [id], onDelete: Cascade)
   itens      PedidoItem[]
@@ -363,14 +438,16 @@ model Pedido {
 }
 
 enum StatusPedido {
-  criado
+  recebido
   aguardando_pagamento
   pago
+  confirmado
   em_preparo
   pronto
-  em_expedicao
+  saiu_para_entrega
   entregue
   cancelado
+  recusado
 }
 
 model PedidoItem {
@@ -381,6 +458,7 @@ model PedidoItem {
   precoUnitario Decimal  @map("preco_unitario") @db.Decimal(10, 2)
   subtotal      Decimal  @db.Decimal(10, 2)
   observacoes   String?
+  ingredientesRemovidos String[] @default([]) @map("ingredientes_removidos")
   createdAt     DateTime @default(now()) @map("created_at")
 
   pedido    Pedido               @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
@@ -804,14 +882,22 @@ model Reserva {
   dataHora          DateTime @map("data_hora")
   observacoes       String?  @db.Text
   status            StatusReserva @default(pendente)
+  // Mesa reservada, colaborador que fez o agendamento e vigência (duração a
+  // partir de dataHora). Opcionais: reservas antigas seguem válidas.
+  mesaId            String?  @map("mesa_id")
+  criadoPorId       String?  @map("criado_por_id")
+  duracaoMinutos    Int      @default(120) @map("duracao_minutos")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   estabelecimento Estabelecimento @relation(fields: [estabelecimentoId], references: [id], onDelete: Cascade)
+  mesa            Mesa?           @relation(fields: [mesaId], references: [id], onDelete: SetNull)
+  criadoPor       Usuario?        @relation("ReservasCriadas", fields: [criadoPorId], references: [id], onDelete: SetNull)
 
   @@index([estabelecimentoId])
   @@index([dataHora])
   @@index([status])
+  @@index([mesaId])
   @@map("reservas")
 }
 
@@ -820,5 +906,18 @@ enum StatusReserva {
   confirmada
   cancelada
   concluida
+}
+
+// -------------------------------------------------------------
+// FEATURE FLAGS — controle global de módulos habilitados,
+// gerenciado pelo painel do superadmin (/superadmin/configuracoes)
+// -------------------------------------------------------------
+
+model FeatureFlag {
+  chave      String   @id
+  habilitada Boolean  @default(true)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
 }
 

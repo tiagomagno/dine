@@ -10,7 +10,7 @@ import {
 import toast from 'react-hot-toast';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
-interface CategoriaPreview { nome: string; destino: 'BAR' | 'COZINHA'; }
+interface CategoriaPreview { nome: string; destino: 'BAR' | 'COZINHA' | 'SOBREMESAS'; }
 interface ProdutoPreview {
     nome: string; descricao?: string; preco: number;
     precoPromocional?: number; categoria: string; destaque?: boolean;
@@ -147,8 +147,8 @@ export default function ImportarPage() {
                     {step === 'metodo' ? 'Voltar para Produtos' : 'Voltar'}
                 </button>
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#FF5C01]/10 flex items-center justify-center">
-                        <Sparkles className="w-5 h-5 text-[#FF5C01]" />
+                    <div className="w-10 h-10 rounded-xl bg-[#e9463c]/10 flex items-center justify-center">
+                        <Sparkles className="w-5 h-5 text-[#e9463c]" />
                     </div>
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900">Importar Cardápio</h1>
@@ -165,7 +165,7 @@ export default function ImportarPage() {
                         const done = i < idx;
                         return (
                             <div key={s} className="flex items-center">
-                                <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${active ? 'bg-[#FF5C01] text-white' : done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'}`}>
+                                <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${active ? 'bg-[#e9463c] text-white' : done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'}`}>
                                     {done && <CheckCircle2 className="w-3 h-3" />}
                                     {labels[i]}
                                 </div>
@@ -185,10 +185,10 @@ export default function ImportarPage() {
                         {/* URL */}
                         <button
                             onClick={() => { setMetodo('url'); setStep('configurar'); }}
-                            className="bg-white rounded-2xl border-2 border-gray-100 hover:border-[#FF5C01] p-6 text-left transition-all group hover:shadow-md"
+                            className="bg-white rounded-2xl border-2 border-gray-100 hover:border-[#e9463c] p-6 text-left transition-all group hover:shadow-md"
                         >
-                            <div className="w-12 h-12 rounded-xl bg-[#FF5C01]/10 flex items-center justify-center mb-4 group-hover:bg-[#FF5C01]/20 transition-colors">
-                                <Link2 className="w-6 h-6 text-[#FF5C01]" />
+                            <div className="w-12 h-12 rounded-xl bg-[#e9463c]/10 flex items-center justify-center mb-4 group-hover:bg-[#e9463c]/20 transition-colors">
+                                <Link2 className="w-6 h-6 text-[#e9463c]" />
                             </div>
                             <h3 className="font-bold text-gray-900 mb-1">URL da loja</h3>
                             <p className="text-gray-500 text-sm">Cole o link da sua loja no Anota.ai, iFood ou Rappi e importamos tudo automaticamente.</p>
@@ -202,7 +202,7 @@ export default function ImportarPage() {
                         {/* CSV */}
                         <button
                             onClick={() => { setMetodo('csv'); setStep('configurar'); }}
-                            className="bg-white rounded-2xl border-2 border-gray-100 hover:border-[#FF5C01] p-6 text-left transition-all group hover:shadow-md"
+                            className="bg-white rounded-2xl border-2 border-gray-100 hover:border-[#e9463c] p-6 text-left transition-all group hover:shadow-md"
                         >
                             <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center mb-4 group-hover:bg-blue-100 transition-colors">
                                 <FileText className="w-6 h-6 text-blue-600" />
@@ -269,7 +269,7 @@ export default function ImportarPage() {
                                         value={url}
                                         onChange={e => setUrl(e.target.value)}
                                         placeholder="https://pedido.anota.ai/loja/nome-da-loja"
-                                        className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                        className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                     />
                                 </div>
                             </div>
@@ -299,7 +299,7 @@ export default function ImportarPage() {
                             {/* Upload */}
                             <div
                                 onClick={() => fileRef.current?.click()}
-                                className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center cursor-pointer hover:border-[#FF5C01]/50 hover:bg-orange-50/30 transition-all"
+                                className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center cursor-pointer hover:border-[#e9463c]/50 hover:bg-orange-50/30 transition-all"
                             >
                                 <input ref={fileRef} type="file" accept=".csv,.txt" className="hidden" onChange={onFileChange} />
                                 <Upload className="w-8 h-8 text-gray-300 mx-auto mb-2" />
@@ -324,7 +324,7 @@ export default function ImportarPage() {
                                     onChange={e => setCsvText(e.target.value)}
                                     rows={8}
                                     placeholder={'categoria;nome;descricao;preco;preco_promocional;destaque\nBebidas;Coca-Cola lata;Gelada;7,00;;nao\nPratos;Filé grelhado;Com fritas;45,00;39,90;sim'}
-                                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm font-mono resize-y outline-none focus:ring-2 focus:ring-[#FF5C01]/30 focus:border-[#FF5C01] transition-all"
+                                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm font-mono resize-y outline-none focus:ring-2 focus:ring-[#e9463c]/30 focus:border-[#e9463c] transition-all"
                                 />
                             </div>
 
@@ -333,7 +333,7 @@ export default function ImportarPage() {
                                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Colunas aceitas no CSV</p>
                                 <div className="flex flex-wrap gap-2">
                                     {['categoria', 'nome *', 'descricao', 'preco *', 'preco_promocional', 'destaque (sim/não)'].map(c => (
-                                        <span key={c} className={`text-xs px-2 py-1 rounded-lg font-mono ${c.includes('*') ? 'bg-[#FF5C01]/10 text-[#FF5C01]' : 'bg-gray-100 text-gray-600'}`}>{c}</span>
+                                        <span key={c} className={`text-xs px-2 py-1 rounded-lg font-mono ${c.includes('*') ? 'bg-[#e9463c]/10 text-[#e9463c]' : 'bg-gray-100 text-gray-600'}`}>{c}</span>
                                     ))}
                                 </div>
                             </div>
@@ -348,7 +348,7 @@ export default function ImportarPage() {
                         <button
                             onClick={fazerPreview}
                             disabled={loading || (metodo === 'url' && !url) || (metodo === 'csv' && !csvText)}
-                            className="px-6 py-2.5 rounded-xl bg-[#FF5C01] text-white font-semibold text-sm hover:bg-[#e05101] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-sm"
+                            className="px-6 py-2.5 rounded-xl bg-[#e9463c] text-white font-semibold text-sm hover:bg-[#d42e24] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-sm"
                         >
                             {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Analisando...</> : <>Analisar <ChevronRight className="w-4 h-4" /></>}
                         </button>
@@ -362,8 +362,8 @@ export default function ImportarPage() {
                     {/* Resumo */}
                     <div className="grid grid-cols-2 gap-4">
                         <div className="bg-white rounded-2xl border border-gray-100 p-5 flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-xl bg-[#FF5C01]/10 flex items-center justify-center">
-                                <Tag className="w-5 h-5 text-[#FF5C01]" />
+                            <div className="w-10 h-10 rounded-xl bg-[#e9463c]/10 flex items-center justify-center">
+                                <Tag className="w-5 h-5 text-[#e9463c]" />
                             </div>
                             <div>
                                 <p className="text-gray-500 text-sm">Categorias encontradas</p>
@@ -390,15 +390,15 @@ export default function ImportarPage() {
                                 placeholder="Buscar..."
                                 value={buscarCategoria}
                                 onChange={e => setBuscarCategoria(e.target.value)}
-                                className="text-sm px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-[#FF5C01]/30 w-40 transition-all"
+                                className="text-sm px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-[#e9463c]/30 w-40 transition-all"
                             />
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
                             {categoriasFiltradas.map((cat, i) => (
                                 <div key={i} className="flex items-center gap-2 px-3 py-2 bg-gray-50 rounded-lg text-sm">
-                                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${cat.destino === 'BAR' ? 'bg-purple-500' : 'bg-[#FF5C01]'}`} />
+                                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${cat.destino === 'BAR' ? 'bg-purple-500' : 'bg-[#e9463c]'}`} />
                                     <span className="text-gray-800 truncate">{cat.nome}</span>
-                                    <span className={`ml-auto text-xs font-medium shrink-0 ${cat.destino === 'BAR' ? 'text-purple-500' : 'text-[#FF5C01]'}`}>{cat.destino}</span>
+                                    <span className={`ml-auto text-xs font-medium shrink-0 ${cat.destino === 'BAR' ? 'text-purple-500' : 'text-[#e9463c]'}`}>{cat.destino}</span>
                                 </div>
                             ))}
                         </div>
@@ -421,7 +421,7 @@ export default function ImportarPage() {
                                         <p className="text-gray-400 text-xs truncate">{p.categoria}</p>
                                     </div>
                                     <div className="text-right shrink-0">
-                                        <p className="text-[#FF5C01] font-bold text-sm">R$ {p.preco.toFixed(2).replace('.', ',')}</p>
+                                        <p className="text-[#e9463c] font-bold text-sm">R$ {p.preco.toFixed(2).replace('.', ',')}</p>
                                         {p.destaque && <span className="text-xs text-yellow-500">⭐ Destaque</span>}
                                     </div>
                                 </div>
@@ -448,7 +448,7 @@ export default function ImportarPage() {
                         <button
                             onClick={executar}
                             disabled={loading}
-                            className="px-8 py-2.5 rounded-xl bg-[#FF5C01] text-white font-bold text-sm hover:bg-[#e05101] transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
+                            className="px-8 py-2.5 rounded-xl bg-[#e9463c] text-white font-bold text-sm hover:bg-[#d42e24] transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
                         >
                             {loading
                                 ? <><Loader2 className="w-4 h-4 animate-spin" /> Importando...</>
@@ -470,8 +470,8 @@ export default function ImportarPage() {
                         <p className="text-gray-500">Seu cardápio foi importado com sucesso.</p>
 
                         <div className="grid grid-cols-2 gap-4 mt-8 max-w-md mx-auto">
-                            <div className="bg-[#FF5C01]/5 rounded-xl p-4">
-                                <p className="text-3xl font-bold text-[#FF5C01]">{resultado.categoriasCriadas}</p>
+                            <div className="bg-[#e9463c]/5 rounded-xl p-4">
+                                <p className="text-3xl font-bold text-[#e9463c]">{resultado.categoriasCriadas}</p>
                                 <p className="text-gray-500 text-sm mt-0.5">Categorias</p>
                             </div>
                             <div className="bg-green-50 rounded-xl p-4">
@@ -510,7 +510,7 @@ export default function ImportarPage() {
                         </button>
                         <button
                             onClick={() => router.push('/admin/produtos')}
-                            className="flex-1 py-3 rounded-xl bg-[#FF5C01] text-white font-semibold hover:bg-[#e05101] transition-colors shadow-sm"
+                            className="flex-1 py-3 rounded-xl bg-[#e9463c] text-white font-semibold hover:bg-[#d42e24] transition-colors shadow-sm"
                         >
                             Ver produtos importados →
                         </button>

@@ -151,6 +151,28 @@ Middleware para upload de arquivos via `multipart/form-data`.
 
 ---
 
+## 9. requireFeature (feature flags)
+
+Arquivo: `src/middlewares/feature.middleware.ts`
+
+Bloqueia a rota com **403** quando o módulo opcional está desligado
+globalmente (tabela `feature_flags`, painel `/superadmin/configuracoes`).
+Chaves e padrões em `src/services/featureFlag.service.ts`.
+
+```ts
+// routes/index.ts — módulo inteiro atrás da flag
+router.use('/delivery', requireFeature('delivery'), entregadorRoutes);
+
+// gestor.routes.ts — rota específica
+router.get('/recepcao/reservas', requireFeature('reservas'), recepcaoController.listarReservas);
+```
+
+Chaves: `reservas`, `fila_espera` (ligadas por padrão), `delivery`,
+`relacionamento`, `omnichannel`, `pagamentos_online`, `multi_loja` (desligadas
+por padrão). Ver [ADR-008](../adr/ADR-008-escopo-lancamento-feature-flags.md).
+
+---
+
 ## asyncHandler
 
 **Arquivo:** `error.middleware.ts`

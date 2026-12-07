@@ -1,14 +1,16 @@
 import prisma from '../config/database.js';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
-import { NotFoundError, BadRequestError } from '../types/errors.js';
+import { NotFoundError, BadRequestError, UnauthorizedError } from '../types/errors.js';
 import { comandaService } from './comanda.service.js';
 import { pedidoService } from './pedido.service.js';
 import { produtoService } from './produto.service.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
-import { gerarCodigoComanda, calcularTotalComanda } from '../utils/comanda-utils.js';
+import { gerarCodigoComanda, calcularTotalComanda, recalcularTotalComanda } from '../utils/comanda-utils.js';
 import { getIO } from '../config/socket.js';
 import { logger } from '../utils/logger.js';
+import { dentroDoHorarioFuncionamento } from '../utils/horario.js';
 import {
     RegistrarClienteDTO,
     LoginClienteDTO,
@@ -16,6 +18,7 @@ import {
     IniciarPedidoDeliveryDTO,
 } from '../types/dto.js';
 import { cupomService } from './cupom.service.js';
+import { areaEntregaService } from './areaEntrega.service.js';
 import { decrypt } from '../utils/gateway-crypto.js';
 import { mercadoPagoAdapter } from './gateway/mercadopago.adapter.js';
 
@@ -39,6 +42,23 @@ interface CriarComandaClienteDTO {
 }
 
 export class ClienteService {
+    /**
+     * Gera o token de sessão do cliente final (escopo 'cliente', separado
+     * do token de usuário operacional — nunca deve abrir rotas do painel).
+     */
+    private gerarTokenCliente(cliente: { id: string; estabelecimentoId: string }): string {
+        const jwtSecret = process.env.JWT_SECRET;
+        if (!jwtSecret) {
+            throw new Error('JWT_SECRET não configurado');
+        }
+
+        return jwt.sign(
+            { clienteId: cliente.id, estabelecimentoId: cliente.estabelecimentoId, scope: 'cliente' },
+            jwtSecret,
+            { expiresIn: '90d' }
+        );
+    }
+
     /**
      * Escanear QR Code da mesa
      */
@@ -135,16 +155,19 @@ export class ClienteService {
         if (comanda.status !== 'ativa') throw new BadRequestError('Comanda não está ativa');
 
         const pedido = await pedidoService.criarPedido({ comandaCodigo: comanda.codigo, itens, observacoes });
+        const totalEnvio = pedido.pedidosGerados.reduce((s, p) => s + Number(p.total), 0);
 
         // Aplicar cupom na comanda (se fornecido e ainda não aplicado)
         if (cupomCodigo && !comanda.cupomId) {
             try {
-                const resultado = await cupomService.validar(comanda.estabelecimentoId, cupomCodigo, Number(pedido.total));
+                const resultado = await cupomService.validar(comanda.estabelecimentoId, cupomCodigo, totalEnvio, Number(comanda.taxaEntrega) || 0);
                 await cupomService.aplicarNaComanda(comanda.id, resultado.cupomId, resultado.desconto);
             } catch (e) {
                 logger.warn('Cupom inválido ao criar pedido — ignorado', { cupomCodigo });
             }
         }
+
+        await recalcularTotalComanda(comanda.id);
 
         return pedido;
     }
@@ -164,8 +187,12 @@ export class ClienteService {
         });
 
         if (existe) {
-            // Se existir, retornar o cliente em vez de erro (fluxo "identificar/entrar")
-            return { cliente: existe, novo: false };
+            // Se existir, retornar o cliente em vez de erro (fluxo "identificar/entrar") —
+            // mas só emite sessão se a conta não tiver senha (senão, precisa logar de fato).
+            if (existe.senha) {
+                throw new UnauthorizedError('Este telefone já possui cadastro com senha. Faça login.');
+            }
+            return { cliente: existe, novo: false, token: this.gerarTokenCliente(existe) };
         }
 
         let senhaHash: string | undefined;
@@ -184,11 +211,13 @@ export class ClienteService {
             },
         });
 
-        return { cliente, novo: true };
+        return { cliente, novo: true, token: this.gerarTokenCliente(cliente) };
     }
 
     /**
-     * Login/identificação do cliente (delivery)
+     * Login/identificação do cliente (delivery).
+     * Se a conta tiver senha cadastrada, ela é obrigatória — telefone sozinho
+     * não é suficiente para ver endereços salvos e dados pessoais de outra pessoa.
      */
     async loginCliente(data: LoginClienteDTO) {
         const cliente = await prisma.cliente.findFirst({
@@ -198,13 +227,13 @@ export class ClienteService {
 
         if (!cliente) throw new NotFoundError('Cliente não encontrado. Faça seu primeiro pedido para se cadastrar.');
 
-        // Se tiver senha cadastrada, validar
-        if (cliente.senha && data.senha) {
+        if (cliente.senha) {
+            if (!data.senha) throw new UnauthorizedError('Esta conta possui senha. Informe a senha para continuar.');
             const senhaValida = await bcrypt.compare(data.senha, cliente.senha);
-            if (!senhaValida) throw new BadRequestError('Senha incorreta');
+            if (!senhaValida) throw new UnauthorizedError('Senha incorreta');
         }
 
-        return { cliente, enderecos: cliente.enderecos };
+        return { cliente, enderecos: cliente.enderecos, token: this.gerarTokenCliente(cliente) };
     }
 
     /**
@@ -278,14 +307,48 @@ export class ClienteService {
         });
         if (!estab) throw new NotFoundError('Estabelecimento não encontrado');
 
+        const cfg = typeof estab.configuracoes === 'string'
+            ? JSON.parse(estab.configuracoes as string)
+            : ((estab.configuracoes as any) ?? {});
+
         let pedidoMinimo: number | null = null;
         try {
-            const cfg = typeof estab.configuracoes === 'string'
-                ? JSON.parse(estab.configuracoes as string)
-                : ((estab.configuracoes as any) ?? {});
             const val = parseFloat(cfg.pedidoMinimo);
             if (!isNaN(val) && val > 0) pedidoMinimo = val;
         } catch {}
+
+        const modalidadeEntrega = data.modalidadeEntrega === 'retirada' ? 'retirada' : 'delivery';
+
+        // Resolver taxa de entrega no backend (nunca confiar no valor vindo do
+        // client) — a partir da área de entrega do bairro, com fallback para a
+        // taxa fixa legada se o estabelecimento ainda não configurou áreas.
+        let taxaEntregaResolvida = 0;
+        if (modalidadeEntrega !== 'retirada') {
+            let bairro = data.endereco?.bairro;
+            if (!bairro && data.enderecoId) {
+                const enderecoExistente = await prisma.enderecoCliente.findUnique({ where: { id: data.enderecoId } });
+                bairro = enderecoExistente?.bairro;
+            }
+
+            const taxaLegado = typeof cfg.taxaEntrega === 'number' ? cfg.taxaEntrega : parseFloat(String(cfg.taxaEntrega ?? '0')) || 0;
+            const resolvida = await areaEntregaService.resolverTaxa(data.estabelecimentoId, bairro, taxaLegado);
+            if (!resolvida.disponivel) {
+                throw new BadRequestError(resolvida.mensagem || 'Não realizamos entregas neste bairro');
+            }
+            taxaEntregaResolvida = resolvida.taxaEntrega;
+            if (resolvida.pedidoMinimo !== null) pedidoMinimo = resolvida.pedidoMinimo;
+        }
+
+        let agendadoPara: Date | undefined;
+        if (data.agendadoPara) {
+            agendadoPara = new Date(data.agendadoPara);
+            if (isNaN(agendadoPara.getTime()) || agendadoPara.getTime() <= Date.now()) {
+                throw new BadRequestError('Data/hora de agendamento inválida — deve ser no futuro');
+            }
+            if (!dentroDoHorarioFuncionamento(agendadoPara, cfg)) {
+                throw new BadRequestError('Horário fora do funcionamento do estabelecimento nesse dia');
+            }
+        }
 
         // Gerar código único antes da transação (leitura simples, sem write lock)
         const codigo = await gerarCodigoComanda();
@@ -308,6 +371,19 @@ export class ClienteService {
                 },
             });
 
+            // Se já existe conta com senha para este telefone, exige a senha antes de
+            // reaproveitar o cadastro (endereços salvos, histórico) — senão, qualquer
+            // pessoa que soubesse o telefone poderia comprar "como" esse cliente.
+            if (cliente?.senha) {
+                if (!data.cliente.senha) {
+                    throw new UnauthorizedError('Este telefone já possui cadastro com senha. Informe a senha para continuar.');
+                }
+                const senhaValida = await bcrypt.compare(data.cliente.senha, cliente.senha);
+                if (!senhaValida) {
+                    throw new UnauthorizedError('Senha incorreta');
+                }
+            }
+
             if (!cliente) {
                 const senhaHash = data.cliente.senha
                     ? await bcrypt.hash(data.cliente.senha, 10)
@@ -324,9 +400,11 @@ export class ClienteService {
                 });
             }
 
-            // 2. Resolver endereço: reutilizar salvo ou criar novo
-            let endereco;
-            if (data.enderecoId) {
+            // 2. Resolver endereço: reutilizar salvo ou criar novo (dispensado na retirada)
+            let endereco: { id: string } | undefined;
+            if (modalidadeEntrega === 'retirada') {
+                endereco = undefined;
+            } else if (data.enderecoId) {
                 const existente = await tx.enderecoCliente.findFirst({
                     where: { id: data.enderecoId, clienteId: cliente.id },
                 });
@@ -365,8 +443,9 @@ export class ClienteService {
                     formaPagamento: data.formaPagamento || 'imediato',
                     status: 'ativa',
                     clienteId: cliente.id,
-                    enderecoEntregaId: endereco.id,
-                    taxaEntrega: data.taxaEntrega ?? 0,
+                    enderecoEntregaId: endereco?.id,
+                    modalidadeEntrega,
+                    taxaEntrega: taxaEntregaResolvida,
                     qrCodeUrl: qrCodeDataUrl,
                     metodoPagamento: data.metodoPagamento || null,
                 },
@@ -413,6 +492,7 @@ export class ClienteService {
                     precoUnitario,
                     subtotal,
                     observacoes: item.observacoes,
+                    ingredientesRemovidos: item.ingredientesRemovidos ?? [],
                     ...(item.adicionaisIds?.length ? {
                         adicionais: {
                             create: item.adicionaisIds
@@ -436,10 +516,11 @@ export class ClienteService {
                 data: {
                     comandaId: comanda.id,
                     numeroPedido: 1,
-                    status: 'criado',
+                    status: 'recebido',
                     destino: destino as any,
                     total,
                     observacoes: data.observacoes,
+                    agendadoPara,
                     itens: { create: itensComPreco },
                 },
                 include: pedidoInclude,
@@ -451,7 +532,7 @@ export class ClienteService {
         // Aplicar cupom após transação (fora do tx para não bloquear)
         if (data.cupomCodigo && resultado.comanda && !resultado.comanda.cupomId) {
             try {
-                const validacao = await cupomService.validar(data.estabelecimentoId, data.cupomCodigo, resultado.total);
+                const validacao = await cupomService.validar(data.estabelecimentoId, data.cupomCodigo, resultado.total, taxaEntregaResolvida);
                 await cupomService.aplicarNaComanda(resultado.comanda.id, validacao.cupomId, validacao.desconto);
             } catch (e) {
                 logger.warn('Cupom inválido no delivery — ignorado', { cupomCodigo: data.cupomCodigo });
@@ -473,7 +554,7 @@ export class ClienteService {
             comandaCodigo: codigo,
         });
 
-        return resultado;
+        return { ...resultado, token: this.gerarTokenCliente(resultado.cliente) };
     }
 
     // =========================================================
@@ -511,7 +592,7 @@ export class ClienteService {
         }
 
         for (const pedido of pedidosAlvo) {
-            if (pedido.status !== 'criado' && pedido.status !== 'aguardando_pagamento') {
+            if (pedido.status !== 'recebido' && pedido.status !== 'aguardando_pagamento') {
                 throw new BadRequestError(`Pedido já está em '${pedido.status}' e não pode receber nova cobrança`);
             }
         }
@@ -626,10 +707,10 @@ export class ClienteService {
         };
     }
 
-    /** Move para 'aguardando_pagamento' os pedidos que ainda estão em 'criado' */
+    /** Move para 'aguardando_pagamento' os pedidos que ainda estão em 'recebido' */
     private async _prepararPedidosParaCobranca(pedidos: Array<{ id: string; status: string }>) {
         for (const pedido of pedidos) {
-            if (pedido.status === 'criado') {
+            if (pedido.status === 'recebido') {
                 await pedidoService.atualizarStatus(pedido.id, 'aguardando_pagamento');
             }
         }
