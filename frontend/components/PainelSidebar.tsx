@@ -27,7 +27,6 @@ import {
     ClipboardCheck,
     ChevronRight,
     Eye,
-    Palette,
     SlidersHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -45,7 +44,6 @@ const getMenu = (isDeliveryOnly: boolean) => [
         items: [
             { title: 'Visualizar loja', href: '/admin/loja', icon: Eye },
             { title: 'Cardápio', href: '/admin/produtos', icon: UtensilsCrossed },
-            { title: 'Identidade', href: '/admin/loja/identidade', icon: Palette },
             { title: 'Configurações da loja', href: '/admin/loja/configuracoes', icon: SlidersHorizontal },
         ],
     },
@@ -116,7 +114,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     const [colapsadas, setColapsadas] = useState<Record<string, boolean>>({});
 
     // Ativo = o item de caminho mais específico que casa com a URL
-    // (/admin/loja/identidade acende "Identidade", não "Visualizar loja")
+    // (/admin/loja/configuracoes acende "Configurações da loja", não "Visualizar loja")
     const hrefsMenu = menu.flatMap((b) => ('items' in b ? (b.items ?? []).map((i) => i.href) : []));
     const hrefAtivo = hrefsMenu
         .filter((h) => pathname === h || pathname.startsWith(`${h}/`))

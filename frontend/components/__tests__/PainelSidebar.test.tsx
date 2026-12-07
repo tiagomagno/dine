@@ -52,12 +52,12 @@ describe('PainelSidebar — seções do menu', () => {
         expect(screen.queryByText('Sistema')).not.toBeInTheDocument();
     });
 
-    it('agrupa Minha Loja com Visualizar loja, Cardápio, Identidade e Configurações da loja', () => {
+    it('agrupa Minha Loja com Visualizar loja, Cardápio e Configurações da loja (identidade é aba dela)', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Visualizar loja').closest('a')).toHaveAttribute('href', '/admin/loja');
         expect(screen.getByText('Cardápio').closest('a')).toHaveAttribute('href', '/admin/produtos');
-        expect(screen.getByText('Identidade').closest('a')).toHaveAttribute('href', '/admin/loja/identidade');
+        expect(screen.queryByText('Identidade')).not.toBeInTheDocument();
         expect(screen.getByText('Configurações da loja').closest('a')).toHaveAttribute('href', '/admin/loja/configuracoes');
     });
 
@@ -113,7 +113,7 @@ describe('PainelSidebar — seções do menu', () => {
         render(<PainelSidebar />);
 
         // núcleo sempre visível
-        for (const item of ['Visualizar loja', 'Cardápio', 'Identidade', 'Configurações da loja', 'Pedidos', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
+        for (const item of ['Visualizar loja', 'Cardápio', 'Configurações da loja', 'Pedidos', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
             expect(screen.getByText(item)).toBeInTheDocument();
         }
         // opcionais ligados por padrão

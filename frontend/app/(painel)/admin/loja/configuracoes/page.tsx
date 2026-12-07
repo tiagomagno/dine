@@ -5,9 +5,9 @@ import { ConfiguracoesEstabelecimento } from '@/components/painel/ConfiguracoesE
 export default function Page() {
     return (
         <ConfiguracoesEstabelecimento
-            abas={['operacao']}
+            abas={['loja', 'operacao']}
             titulo="Configurações da loja"
-            descricao="Formas de atendimento, horários, pedido mínimo e formas de pagamento."
+            descricao="Identidade visual (logo, capa, cor e banners) e operação (atendimento, horários, pedido mínimo e pagamento)."
         />
     );
 }
