@@ -52,28 +52,28 @@ describe('PainelSidebar — seções do menu', () => {
         expect(screen.queryByText('Sistema')).not.toBeInTheDocument();
     });
 
-    it('agrupa Minha Loja com Visualizar loja, Cardápio e Configurações da loja (identidade é aba dela)', () => {
+    it('agrupa Minha Loja com Cardápio, Mesas e QR Code e Configurações (preview fica dentro de Configurações)', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
-        expect(screen.getByText('Visualizar loja').closest('a')).toHaveAttribute('href', '/admin/loja');
         expect(screen.getByText('Cardápio').closest('a')).toHaveAttribute('href', '/admin/produtos');
+        expect(screen.getByText('Mesas e QR Code').closest('a')).toHaveAttribute('href', '/admin/mesas');
+        expect(screen.getByText('Configurações').closest('a')).toHaveAttribute('href', '/admin/loja/configuracoes');
+        expect(screen.queryByText('Visualizar loja')).not.toBeInTheDocument();
         expect(screen.queryByText('Identidade')).not.toBeInTheDocument();
-        expect(screen.getByText('Configurações da loja').closest('a')).toHaveAttribute('href', '/admin/loja/configuracoes');
     });
 
-    it('agrupa Vendas com Pedidos, Mesas e QR Code, Reservas, Fila de Espera e Garçom @spec:AC-026', () => {
+    it('agrupa Vendas com Pedidos e Reservas (Fila de Espera é aba de Reservas) @spec:AC-026', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
         expect(screen.getByText('Pedidos')).toBeInTheDocument();
-        expect(screen.getByText('Mesas e QR Code')).toBeInTheDocument();
         expect(screen.getByText('Reservas')).toBeInTheDocument();
-        expect(screen.getByText('Fila de Espera')).toBeInTheDocument();
-        expect(screen.getByText('Garçom')).toBeInTheDocument();
+        expect(screen.queryByText('Fila de Espera')).not.toBeInTheDocument();
     });
 
     it('agrupa Produção com Cozinha, Bar, Sobremesas e Expedição @spec:AC-026', () => {
         render(<PainelSidebar features={TODOS_LIGADOS} />);
 
+        expect(screen.getByText('Garçom')).toBeInTheDocument();
         expect(screen.getByText('Cozinha')).toBeInTheDocument();
         expect(screen.getByText('Bar')).toBeInTheDocument();
         expect(screen.getByText('Sobremesas')).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe('PainelSidebar — seções do menu', () => {
         expect(screen.getByText('Usuários')).toBeInTheDocument();
         expect(screen.getByText('Caixa')).toBeInTheDocument();
         expect(screen.getByText('Pagamentos')).toBeInTheDocument();
-        expect(screen.getByText('Configurações')).toBeInTheDocument();
+        expect(screen.getByText('Minha conta').closest('a')).toHaveAttribute('href', '/admin/configuracoes');
     });
 
     it('não existe item de menu "Produtos" — os produtos ficam em Minha Loja > Cardápio (rota /admin/produtos) @spec:AC-027', () => {
@@ -113,12 +113,11 @@ describe('PainelSidebar — seções do menu', () => {
         render(<PainelSidebar />);
 
         // núcleo sempre visível
-        for (const item of ['Visualizar loja', 'Cardápio', 'Configurações da loja', 'Pedidos', 'Mesas e QR Code', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Configurações']) {
+        for (const item of ['Cardápio', 'Mesas e QR Code', 'Configurações', 'Pedidos', 'Garçom', 'Cozinha', 'Bar', 'Caixa', 'Usuários', 'Relatórios', 'Minha conta']) {
             expect(screen.getByText(item)).toBeInTheDocument();
         }
         // opcionais ligados por padrão
         expect(screen.getByText('Reservas')).toBeInTheDocument();
-        expect(screen.getByText('Fila de Espera')).toBeInTheDocument();
         // opcionais desligados por padrão
         for (const item of ['Expedição', 'Clientes (CRM)', 'Cupons', 'Campanhas', 'Avaliações', 'Pagamentos', 'Estabelecimentos']) {
             expect(screen.queryByText(item)).not.toBeInTheDocument();

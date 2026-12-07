@@ -5,9 +5,9 @@ import { ConfiguracoesEstabelecimento } from '@/components/painel/ConfiguracoesE
 export default function Page() {
     return (
         <ConfiguracoesEstabelecimento
-            abas={['negocio', 'endereco', 'responsavel']}
-            titulo="Configurações"
-            descricao="Dados da empresa, endereço e responsável pela conta."
+            abas={['responsavel']}
+            titulo="Minha conta"
+            descricao="Seus dados de acesso: nome, e-mail e senha. Os dados da loja ficam em Minha Loja > Configurações."
         />
     );
 }

@@ -9,6 +9,7 @@ import { CampoImagemLoja } from '@/components/painel/CampoImagemLoja';
 import { CoresMarca, APLICACAO_PADRAO, type AplicacaoCores } from '@/components/painel/CoresMarca';
 import { AparenciaLoja, type TemaLoja } from '@/components/painel/AparenciaLoja';
 import { BannerPrincipal, type ModoBanner } from '@/components/painel/BannerPrincipal';
+import { PreviewLoja } from '@/components/painel/PreviewLoja';
 import { FONTES_TITULO, type FonteTitulo } from '@/lib/fontesLoja';
 import { GerenciarBanners } from '@/components/painel/GerenciarBanners';
 import { extrairCoresDaImagem, corLegivel } from '@/lib/cores';
@@ -449,8 +450,8 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                 </div>
                 )}
 
-                {/* Form Content Area */}
-                <div className="w-full bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8">
+                {/* Form Content Area — na Identidade, prévia e painel flutuam direto na página (sem cartão em volta) */}
+                <div className={activeTab === 'loja' ? 'w-full' : 'w-full bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8'}>
 
                     {/* TAB: NEGÓCIO */}
                     {activeTab === 'negocio' && (
@@ -636,61 +637,68 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                         <div className="space-y-6 animate-in fade-in duration-300">
                             <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Operacional</h2>
 
-                            <div className="space-y-6">
-                                {/* Delivery Section */}
-                                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                                    <div className="p-5 border-b border-gray-100 flex items-center justify-between">
-                                        <div className="flex items-center gap-4">
-                                            <div className="bg-[#e9463c]/10 text-[#e9463c] p-3 rounded-xl"><span className="material-symbols-outlined text-2xl">two_wheeler</span></div>
-                                            <div>
-                                                <h3 className="font-bold text-lg text-gray-900">Aceita Delivery</h3>
-                                                <p className="text-sm text-gray-500">Entregas e logística do negócio</p>
-                                            </div>
-                                        </div>
-                                        <Toggle checked={data.aceitaDelivery} onChange={(v) => handleToggleModality('aceitaDelivery', v)} />
+                            <div className="space-y-8">
+                                {/* ── Formas de atendimento: 3 cards lado a lado ── */}
+                                <section>
+                                    <h3 className="text-lg font-bold text-gray-900">Formas de atendimento</h3>
+                                    <p className="text-sm text-gray-500 mt-0.5 mb-3">Como o cliente pode pedir na sua loja.</p>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        {([
+                                            { campo: 'aceitaDelivery', titulo: 'Delivery', desc: 'Entrega no endereço do cliente', icone: 'two_wheeler' },
+                                            { campo: 'aceitaRetirada', titulo: 'Retirada', desc: 'Cliente busca no balcão', icone: 'shopping_bag' },
+                                            { campo: 'aceitaConsumoLocal', titulo: 'Consumo local', desc: 'Mesa, QR Code e comanda', icone: 'restaurant' },
+                                        ] as const).map(({ campo, titulo, desc, icone }) => {
+                                            const ligado = data[campo];
+                                            return (
+                                                <div
+                                                    key={campo}
+                                                    onClick={() => handleToggleModality(campo, !ligado)}
+                                                    className={`rounded-xl border p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${ligado ? 'border-[#e9463c]/40 bg-[#e9463c]/5' : 'border-gray-200 bg-white hover:border-gray-300'}`}
+                                                >
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${ligado ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}>
+                                                            <span className="material-symbols-outlined text-xl">{icone}</span>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-gray-900">{titulo}</p>
+                                                            <p className="text-xs text-gray-500 truncate">{desc}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div onClick={(e) => e.stopPropagation()}>
+                                                        <Toggle checked={ligado} onChange={(v) => handleToggleModality(campo, v)} />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                     {data.aceitaDelivery && (
-                                        <div className="p-5 grid grid-cols-2 gap-4 bg-gray-50">
+                                        <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
                                             <div>
                                                 <label className="text-xs font-bold uppercase text-gray-500">Raio de entrega</label>
                                                 <div className="relative mt-2">
                                                     <input type="number" min="1" max="100" value={data.raioEntrega} onChange={(e) => onChange('raioEntrega', e.target.value)}
-                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
+                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm text-gray-900 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs">km</span>
                                                 </div>
                                             </div>
                                             <div>
-                                                <label className="text-xs font-bold uppercase text-gray-500">Tempo médio</label>
+                                                <label className="text-xs font-bold uppercase text-gray-500">Tempo médio de entrega</label>
                                                 <div className="relative mt-2">
                                                     <input type="number" min="10" max="180" value={data.tempoMedioEntrega} onChange={(e) => onChange('tempoMedioEntrega', e.target.value)}
-                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
+                                                        className="w-full rounded-lg border border-gray-200 bg-white pl-4 pr-10 py-2.5 text-sm text-gray-900 focus:ring-[#e9463c]/20 focus:border-[#e9463c] outline-none" />
                                                     <span className="absolute right-3 top-2.5 text-gray-400 text-xs">min</span>
                                                 </div>
                                             </div>
                                         </div>
                                     )}
-                                </div>
+                                </section>
 
-                                {/* Pickup and Dine-in */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div onClick={() => handleToggleModality('aceitaRetirada', !data.aceitaRetirada)}
-                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#e9463c]/40">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`p-2 rounded-lg ${data.aceitaRetirada ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}><span className="material-symbols-outlined text-xl">shopping_bag</span></div>
-                                            <h3 className="font-bold text-gray-900">Retirada</h3>
-                                        </div>
-                                        <Toggle checked={data.aceitaRetirada} onChange={(v) => handleToggleModality('aceitaRetirada', v)} />
+                                {/* ── Pedido e pagamento ── */}
+                                <section className="space-y-4">
+                                    <div>
+                                        <h3 className="text-lg font-bold text-gray-900">Pedido e pagamento</h3>
+                                        <p className="text-sm text-gray-500 mt-0.5">Valor mínimo e formas de pagamento aceitas.</p>
                                     </div>
-                                    <div onClick={() => handleToggleModality('aceitaConsumoLocal', !data.aceitaConsumoLocal)}
-                                        className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:border-[#e9463c]/40">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`p-2 rounded-lg ${data.aceitaConsumoLocal ? 'bg-[#e9463c] text-white' : 'bg-[#e9463c]/10 text-[#e9463c]'}`}><span className="material-symbols-outlined text-xl">restaurant</span></div>
-                                            <h3 className="font-bold text-gray-900">Consumo Local</h3>
-                                        </div>
-                                        <Toggle checked={data.aceitaConsumoLocal} onChange={(v) => handleToggleModality('aceitaConsumoLocal', v)} />
-                                    </div>
-                                </div>
-
                                 {/* Pedido mínimo */}
                                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                                     <div className="flex items-center gap-3 mb-3">
@@ -749,6 +757,14 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                                     </div>
                                 </div>
 
+                                </section>
+
+                                {/* ── Funcionamento ── */}
+                                <section className="space-y-4">
+                                    <div>
+                                        <h3 className="text-lg font-bold text-gray-900">Funcionamento</h3>
+                                        <p className="text-sm text-gray-500 mt-0.5">Pausa imediata e horário de cada dia.</p>
+                                    </div>
                                 {/* Pausa manual */}
                                 <div className={`rounded-xl border shadow-sm p-4 flex items-center justify-between transition-colors ${data.pausaManual ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200'}`}>
                                     <div className="flex items-center gap-3">
@@ -793,16 +809,22 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                                         );
                                     })}
                                 </div>
+                                </section>
                             </div>
                         </div>
                     )}
 
                     {/* TAB: IDENTIDADE (loja online) */}
                     {activeTab === 'loja' && (
-                        <div className="animate-in fade-in duration-300">
-                            <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4">Identidade</h2>
+                        // Prévia da loja à esquerda; ajustes do visual como painel à direita
+                        <div className="animate-in fade-in duration-300 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_460px] gap-6 items-start">
+                            <div className="xl:sticky xl:top-4 order-2 xl:order-1">
+                                <PreviewLoja />
+                            </div>
 
-                            <div className="divide-y divide-gray-100">
+                            <div className="order-1 xl:order-2 rounded-2xl border border-gray-200 bg-white">
+                            <h2 className="text-xl font-bold text-gray-900 border-b border-gray-100 px-5 py-4">Visual da loja</h2>
+                            <div className="divide-y divide-gray-100 px-5">
                                 <section className="py-6">
                                     <CampoImagemLoja
                                         rotulo="Logo"
@@ -850,7 +872,7 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                                     />
                                 </section>
 
-                                <section className="pt-6">
+                                <section className="py-6">
                                     <BannerPrincipal
                                         modo={data.bannerModo}
                                         onModo={(m) => setFormData(prev => ({ ...prev, bannerModo: m }))}
@@ -874,6 +896,7 @@ export function ConfiguracoesEstabelecimento({ abas, titulo, descricao }: {
                                         gerenciadorImagens={<GerenciarBanners embutido />}
                                     />
                                 </section>
+                            </div>
                             </div>
                         </div>
                     )}

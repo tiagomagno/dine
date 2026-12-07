@@ -174,7 +174,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                             </div>
                             {slug && (
                                 <button
-                                    onClick={() => router.push('/admin/loja')}
+                                    onClick={() => router.push('/admin/loja/configuracoes')}
                                     title="Ver como o cliente vê sua loja"
                                     className="flex items-center gap-1 text-xs font-semibold text-[#e9463c] hover:text-[#d42e24] whitespace-nowrap"
                                 >
@@ -272,7 +272,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                                         {slug && (
                                             <button
                                                 role="menuitem"
-                                                onClick={() => { setMenuAberto(false); router.push('/admin/loja'); }}
+                                                onClick={() => { setMenuAberto(false); router.push('/admin/loja/configuracoes'); }}
                                                 className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
                                             >
                                                 <Eye className="w-4 h-4 text-gray-400" />

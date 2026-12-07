@@ -26,7 +26,6 @@ import {
     X,
     ClipboardCheck,
     ChevronRight,
-    Eye,
     SlidersHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -41,10 +40,11 @@ const getMenu = (isDeliveryOnly: boolean) => [
     {
         // Tudo que define a loja pública que o cliente vê pelo QR/link
         section: 'Minha Loja',
+        // (o preview da loja fica dentro de Configurações > Identidade)
         items: [
-            { title: 'Visualizar loja', href: '/admin/loja', icon: Eye },
             { title: 'Cardápio', href: '/admin/produtos', icon: UtensilsCrossed },
-            { title: 'Configurações da loja', href: '/admin/loja/configuracoes', icon: SlidersHorizontal },
+            { title: 'Mesas e QR Code', href: '/admin/mesas', icon: QrCode },
+            { title: 'Configurações', href: '/admin/loja/configuracoes', icon: SlidersHorizontal },
         ],
     },
     {
@@ -56,15 +56,14 @@ const getMenu = (isDeliveryOnly: boolean) => [
             ]
             : [
                 { title: 'Pedidos', href: '/admin/pedidos', icon: ClipboardCheck },
-                { title: 'Mesas e QR Code', href: '/admin/mesas', icon: QrCode },
+                // Fila de Espera é uma aba dentro de Reservas
                 { title: 'Reservas', href: '/admin/recepcao/reservas', icon: ClipboardList },
-                { title: 'Fila de Espera', href: '/admin/recepcao/fila', icon: Users },
-                { title: 'Garçom', href: '/garcom', icon: UserCircle },
             ],
     },
     {
         section: 'Produção',
         items: [
+            { title: 'Garçom', href: '/garcom', icon: UserCircle },
             { title: 'Cozinha', href: '/cozinha', icon: ChefHat, badgeKey: 'cozinha' as const },
             { title: 'Bar', href: '/bar', icon: Wine, badgeKey: 'bar' as const },
             { title: 'Sobremesas', href: '/sobremesas', icon: Cake, badgeKey: 'sobremesas' as const },
@@ -88,7 +87,8 @@ const getMenu = (isDeliveryOnly: boolean) => [
             { title: 'Usuários', href: '/admin/usuarios', icon: Users },
             { title: 'Caixa', href: '/caixa', icon: DollarSign },
             { title: 'Pagamentos', href: '/admin/pagamentos', icon: CreditCard },
-            { title: 'Configurações', href: '/admin/configuracoes', icon: Settings },
+            // Dados da conta (responsável, acesso); os da loja ficam em Minha Loja
+            { title: 'Minha conta', href: '/admin/configuracoes', icon: Settings },
         ],
     },
 ];
