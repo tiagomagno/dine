@@ -140,6 +140,17 @@ export class ComandaService {
             throw new NotFoundError('Comanda não encontrada');
         }
 
+        // Cancelar só comanda sem consumo: com pedido válido, o caminho é o
+        // pagamento (senão o consumo some do caixa).
+        if (status === 'cancelada') {
+            const comConsumo = await prisma.pedido.count({
+                where: { comandaId: id, status: { notIn: ['recusado', 'cancelado'] } },
+            });
+            if (comConsumo > 0) {
+                throw new BadRequestError('Esta comanda tem pedidos válidos. Registre o pagamento em vez de cancelar.');
+            }
+        }
+
         const dataAtualizacao: any = { status };
 
         if (status === 'finalizada') {
@@ -148,10 +159,12 @@ export class ComandaService {
             dataAtualizacao.canceladaAt = new Date();
         }
 
-        return await prisma.comanda.update({
+        const atualizada = await prisma.comanda.update({
             where: { id },
             data: dataAtualizacao,
         });
+        notificarComanda(id); // o celular do cliente vê a comanda encerrada
+        return atualizada;
     }
 
     /**
