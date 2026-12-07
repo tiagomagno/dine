@@ -3,8 +3,7 @@
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, Plus, Edit, Trash2, RefreshCw, ArrowLeft, Key, Eye, EyeOff } from 'lucide-react';
-import Link from 'next/link';
+import { Users, Plus, Edit, Trash2, RefreshCw, Key, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 type TipoUsuario = 'admin' | 'garcom' | 'cozinha' | 'bar' | 'entregador';
@@ -55,9 +54,9 @@ export default function UsuariosPage() {
         }
     };
 
-    const abrirNovo = () => {
+    const abrirNovo = (tipo: TipoUsuario = 'garcom') => {
         setEditandoId(null);
-        setFormData(FORM_VAZIO);
+        setFormData({ ...FORM_VAZIO, tipo });
         setShowModal(true);
     };
 
@@ -156,166 +155,95 @@ export default function UsuariosPage() {
         );
     }
 
+    // Equipe organizada por função: cada uma pode ter vários colaboradores,
+    // cada um com o próprio código de acesso (histórico por pessoa)
+    const FUNCOES: Array<{ tipo: TipoUsuario; titulo: string; desc: string }> = [
+        { tipo: 'garcom', titulo: 'Garçons', desc: 'Atendem as mesas e lançam pedidos' },
+        { tipo: 'cozinha', titulo: 'Cozinha', desc: 'Veem e preparam os pedidos da cozinha' },
+        { tipo: 'bar', titulo: 'Bar', desc: 'Veem e preparam bebidas e drinks' },
+        { tipo: 'entregador', titulo: 'Entregadores', desc: 'Entregas do delivery' },
+        { tipo: 'admin', titulo: 'Administradores', desc: 'Acesso completo ao painel' },
+    ];
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-            <div className="container mx-auto px-4 py-8">
-                {/* Header */}
-                <div className="mb-8">
-                    <Link
-                        href="/admin/dashboard"
-                        className="inline-flex items-center text-gray-600 hover:text-gray-700 mb-4"
-                    >
-                        <ArrowLeft className="w-5 h-5 mr-2" />
-                        Voltar ao Dashboard
-                    </Link>
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-4xl font-bold text-gray-900 flex items-center gap-3">
-                                <Users className="w-10 h-10 text-gray-900" />
-                                Gestão de Usuários
-                            </h1>
-                            <p className="text-gray-600 mt-2">
-                                Gerencie funcionários e permissões
-                            </p>
-                        </div>
-                        <div className="flex gap-3">
-                            <button
-                                onClick={carregarUsuarios}
-                                className="bg-white px-4 py-2 rounded-lg shadow hover:shadow-md transition-shadow flex items-center gap-2"
-                            >
-                                <RefreshCw className="w-4 h-4" />
-                                Atualizar
-                            </button>
-                            <button
-                                onClick={abrirNovo}
-                                className="bg-green-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center gap-2"
-                            >
-                                <Plus className="w-5 h-5" />
-                                Novo Usuário
-                            </button>
-                        </div>
+        <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-900">Usuários</h1>
+                        <p className="text-sm text-gray-500 mt-0.5">Sua equipe por função. Cada colaborador tem o próprio código de acesso.</p>
+                    </div>
+                    <div className="flex gap-2">
+                        <button onClick={carregarUsuarios} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-sm font-medium">
+                            <RefreshCw className="w-4 h-4" /> Atualizar
+                        </button>
+                        <button onClick={() => abrirNovo()} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#e9463c] text-white text-sm font-semibold hover:bg-[#d42e24]">
+                            <Plus className="w-4 h-4" /> Novo colaborador
+                        </button>
                     </div>
                 </div>
 
-                {/* Estatísticas */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                    <div className="bg-white rounded-xl shadow-lg p-6">
-                        <p className="text-gray-600 text-sm">Total de Usuários</p>
-                        <p className="text-3xl font-bold text-gray-900">{usuarios.length}</p>
-                    </div>
-                    <div className="bg-white rounded-xl shadow-lg p-6">
-                        <p className="text-gray-600 text-sm">Garçons</p>
-                        <p className="text-3xl font-bold text-green-600">
-                            {usuarios.filter(u => u.tipo === 'garcom').length}
-                        </p>
-                    </div>
-                    <div className="bg-white rounded-xl shadow-lg p-6">
-                        <p className="text-gray-600 text-sm">Cozinha</p>
-                        <p className="text-3xl font-bold text-orange-600">
-                            {usuarios.filter(u => u.tipo === 'cozinha').length}
-                        </p>
-                    </div>
-                    <div className="bg-white rounded-xl shadow-lg p-6">
-                        <p className="text-gray-600 text-sm">Bar</p>
-                        <p className="text-3xl font-bold text-pink-600">
-                            {usuarios.filter(u => u.tipo === 'bar').length}
-                        </p>
-                    </div>
-                </div>
-
-                {/* Lista de Usuários */}
-                <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-                    {usuarios.length === 0 ? (
-                        <div className="p-12 text-center">
-                            <Users className="w-14 h-14 text-gray-200 mx-auto mb-3" />
-                            <p className="text-gray-400">Nenhum usuário cadastrado ainda</p>
-                        </div>
-                    ) : (
-                    <table className="w-full">
-                        <thead className="bg-gray-50 border-b border-gray-200">
-                            <tr>
-                                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                                    Nome
-                                </th>
-                                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                                    Contato
-                                </th>
-                                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                                    Tipo
-                                </th>
-                                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                                    Código de Acesso
-                                </th>
-                                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                                    Status
-                                </th>
-                                <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900">
-                                    Ações
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                            {usuarios.map((usuario) => (
-                                <tr key={usuario.id} className="hover:bg-gray-50">
-                                    <td className="px-6 py-4">
-                                        <span className="font-semibold text-gray-900">
-                                            {usuario.nome}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="text-sm text-gray-700">
-                                            {usuario.email && <div>{usuario.email}</div>}
-                                            {usuario.telefone && <div>{usuario.telefone}</div>}
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <span className={`px-3 py-1 rounded-full text-sm font-medium ${getTipoBadge(usuario.tipo)}`}>
-                                            {usuario.tipo.toUpperCase()}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center gap-2">
-                                            <Key className="w-4 h-4 text-gray-400" />
-                                            <code className="bg-gray-100 px-2 py-1 rounded text-sm font-mono">
-                                                {usuario.codigoAcesso}
-                                            </code>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <button
-                                            onClick={() => toggleAtivo(usuario)}
-                                            className={`px-3 py-1 rounded-full text-sm font-medium ${usuario.ativo
-                                                ? 'bg-green-100 text-green-700'
-                                                : 'bg-red-100 text-red-700'
-                                                }`}
-                                        >
-                                            {usuario.ativo ? 'Ativo' : 'Inativo'}
-                                        </button>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center justify-end gap-2">
+                {FUNCOES.map(({ tipo, titulo, desc }) => {
+                    const grupo = usuarios.filter(u => u.tipo === tipo);
+                    if (grupo.length === 0 && (tipo === 'entregador' || tipo === 'admin')) return null;
+                    return (
+                        <section key={tipo} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+                                <div>
+                                    <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                                        {titulo}
+                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${getTipoBadge(tipo)}`}>{grupo.length}</span>
+                                    </h2>
+                                    <p className="text-xs text-gray-500">{desc}</p>
+                                </div>
+                                {tipo !== 'admin' && (
+                                    <button onClick={() => abrirNovo(tipo)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                                        <Plus className="w-4 h-4" /> Adicionar
+                                    </button>
+                                )}
+                            </div>
+                            {grupo.length === 0 ? (
+                                <p className="px-5 py-6 text-sm text-gray-400">Ninguém cadastrado nesta função.</p>
+                            ) : (
+                                <ul className="divide-y divide-gray-100">
+                                    {grupo.map(usuario => (
+                                        <li key={usuario.id} className="grid grid-cols-1 md:grid-cols-[1.4fr_1.2fr_1fr_0.6fr_auto] gap-2 md:gap-4 px-5 py-3 md:items-center">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-gray-900 truncate">{usuario.nome}</p>
+                                                {usuario.ultimoAcesso && <p className="text-xs text-gray-400">Último acesso {new Date(usuario.ultimoAcesso).toLocaleDateString('pt-BR')}</p>}
+                                            </div>
+                                            <div className="text-sm text-gray-600 min-w-0">
+                                                {usuario.email && <p className="truncate">{usuario.email}</p>}
+                                                {usuario.telefone && <p>{usuario.telefone}</p>}
+                                                {!usuario.email && !usuario.telefone && <span className="text-gray-400">—</span>}
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                {usuario.codigoAcesso ? (
+                                                    <>
+                                                        <Key className="w-4 h-4 text-gray-400" />
+                                                        <code className="bg-gray-100 px-2 py-1 rounded text-sm font-mono text-gray-800">{usuario.codigoAcesso}</code>
+                                                    </>
+                                                ) : <span className="text-sm text-gray-400">Login com e-mail</span>}
+                                            </div>
                                             <button
-                                                onClick={() => abrirEdicao(usuario)}
-                                                className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                                title="Editar"
+                                                onClick={() => toggleAtivo(usuario)}
+                                                className={`justify-self-start px-3 py-1 rounded-full text-xs font-semibold ${usuario.ativo ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
+                                                title={usuario.ativo ? 'Clique para desativar' : 'Clique para ativar'}
                                             >
-                                                <Edit className="w-4 h-4" />
+                                                {usuario.ativo ? 'Ativo' : 'Inativo'}
                                             </button>
-                                            <button
-                                                onClick={() => deletarUsuario(usuario.id)}
-                                                className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                                title="Excluir"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    )}
-                </div>
+                                            <div className="flex items-center gap-1 md:justify-end">
+                                                <button onClick={() => abrirEdicao(usuario)} className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg" title="Editar"><Edit className="w-4 h-4" /></button>
+                                                {tipo !== 'admin' && (
+                                                    <button onClick={() => deletarUsuario(usuario.id)} className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg" title="Excluir"><Trash2 className="w-4 h-4" /></button>
+                                                )}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    );
+                })}
 
                 {/* Modal de Novo/Editar Usuário */}
                 {showModal && (
@@ -433,7 +361,6 @@ export default function UsuariosPage() {
                         </div>
                     </div>
                 )}
-            </div>
         </div>
     );
 }
