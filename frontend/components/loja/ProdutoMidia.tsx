@@ -39,9 +39,14 @@ export function resolverVideo(url?: string | null): Midia {
 }
 
 /** Foto do produto, ou um ícone neutro quando não há foto (nunca imagem aleatória). */
-export function ProdutoImagem({ src, alt, className = '' }: { src?: string | null; alt: string; className?: string }) {
+export function ProdutoImagem({ src, alt, className = '', ajuste = 'cover' }: {
+    src?: string | null; alt: string; className?: string;
+    /** cover preenche (pode cortar); contain mostra a foto inteira (garrafas, fotos em pé) */
+    ajuste?: 'cover' | 'contain';
+}) {
     if (src) {
-        return <img src={src} alt={alt} loading="lazy" className={`w-full h-full object-cover ${className}`} />;
+        const fit = ajuste === 'contain' ? 'object-contain p-4' : 'object-cover';
+        return <img src={src} alt={alt} loading="lazy" className={`w-full h-full ${fit} ${className}`} />;
     }
     return (
         <div className={`w-full h-full flex items-center justify-center bg-[var(--brand)]/5 ${className}`}>
@@ -51,7 +56,10 @@ export function ProdutoImagem({ src, alt, className = '' }: { src?: string | nul
 }
 
 /** Mídia do detalhe do produto: vídeo (se houver e for reconhecido) ou foto. */
-export function ProdutoMidia({ produto }: { produto: { nome: string; imagemUrl?: string | null; videoUrl?: string | null } }) {
+export function ProdutoMidia({ produto, ajuste = 'cover' }: {
+    produto: { nome: string; imagemUrl?: string | null; videoUrl?: string | null };
+    ajuste?: 'cover' | 'contain';
+}) {
     const video = resolverVideo(produto.videoUrl);
 
     if (video?.tipo === 'iframe') {
@@ -79,5 +87,5 @@ export function ProdutoMidia({ produto }: { produto: { nome: string; imagemUrl?:
             />
         );
     }
-    return <ProdutoImagem src={produto.imagemUrl} alt={produto.nome} />;
+    return <ProdutoImagem src={produto.imagemUrl} alt={produto.nome} ajuste={ajuste} />;
 }
