@@ -87,27 +87,46 @@ export default function GarcomPage() {
         return () => { clearInterval(poll); document.removeEventListener('visibilitychange', aoVoltar); };
     }, [carregar]);
 
-    const marcarEntregue = async (pedidoId: string) => {
-        setEntregando(pedidoId);
+    // Marca como entregues todos os pedidos prontos de uma pessoa
+    const marcarTodosEntregues = async (ids: string[], chave: string) => {
+        setEntregando(chave);
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch(`${config.apiUrl}/garcom/pedidos/${pedidoId}/entregue`, {
+            const resultados = await Promise.all(ids.map((id) => fetch(`${config.apiUrl}/garcom/pedidos/${id}/entregue`, {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}` },
-            });
-            if (response.ok) {
-                setEntregas((lista) => lista.filter((e) => e.id !== pedidoId));
-                toast.success('Pedido entregue');
-                carregar(true);
+            })));
+            if (resultados.every((r) => r.ok)) {
+                toast.success(ids.length > 1 ? 'Pedidos entregues' : 'Pedido entregue');
             } else {
-                const erro = await response.json().catch(() => ({}));
-                toast.error(erro.error?.message || erro.error || 'Não foi possível marcar como entregue');
-                carregar(true);
+                toast.error('Alguns pedidos não foram marcados como entregues');
             }
         } catch {
             toast.error('Não foi possível marcar como entregue');
         } finally {
             setEntregando(null);
+            carregar(true);
+        }
+    };
+
+    // Cancela comanda sem consumo (pedidos todos recusados ou nenhum)
+    const cancelarComanda = async (comanda: Comanda) => {
+        if (!confirm(`Cancelar a comanda de ${comanda.nomeCliente}? Ela não tem consumo.`)) return;
+        try {
+            const token = localStorage.getItem('token');
+            const response = await fetch(`${config.apiUrl}/garcom/comandas/${comanda.id}/cancelar`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+            });
+            if (response.ok) {
+                toast.success('Comanda cancelada');
+                carregar(true);
+            } else {
+                const erro = await response.json().catch(() => ({}));
+                toast.error(erro.error?.message || erro.error || 'Não foi possível cancelar a comanda');
+            }
+        } catch {
+            toast.error('Não foi possível cancelar a comanda');
         }
     };
 
@@ -144,6 +163,14 @@ export default function GarcomPage() {
             </div>
         );
     }
+
+    // Prontos agrupados por pessoa (comanda): o garçom leva tudo de uma vez
+    const entregasPorPessoa = Object.values(entregas.reduce<Record<string, { chave: string; nome: string; mesa: string; pedidos: Entrega[] }>>((acc, e) => {
+        const chave = e.comanda.id;
+        if (!acc[chave]) acc[chave] = { chave, nome: e.comanda.nomeCliente, mesa: nomeMesa(e.comanda.mesaRelacao?.numero ?? e.comanda.mesa), pedidos: [] };
+        acc[chave].pedidos.push(e);
+        return acc;
+    }, {}));
 
     // Comandas com pedido pronto esperando entrega ganham destaque
     const prontosPorComanda = entregas.reduce<Record<string, number>>((acc, e) => {
@@ -182,42 +209,42 @@ export default function GarcomPage() {
                 <div className="flex items-center gap-2 mb-3">
                     <BellRing className="w-4 h-4 text-green-600" />
                     <h2 className="text-sm font-semibold text-gray-900">Prontos para entregar</h2>
-                    <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-xs font-semibold">{entregas.length}</span>
+                    <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-xs font-semibold">{entregasPorPessoa.length}</span>
                 </div>
                 {entregas.length === 0 ? (
                     <p className="text-sm text-gray-400 bg-white rounded-xl border border-gray-100 px-4 py-5 text-center">Nada para entregar agora</p>
                 ) : (
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                        {entregas.map((e) => {
-                            const mesa = e.comanda.mesaRelacao?.numero ?? e.comanda.mesa;
-                            const espera = minutosDesde(e.prontoAt ?? e.createdAt);
+                        {entregasPorPessoa.map((g) => {
+                            const espera = Math.max(...g.pedidos.map((e) => minutosDesde(e.prontoAt ?? e.createdAt)));
                             return (
-                                <div key={e.id} className="bg-white rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-green-500 p-3 flex gap-3">
-                                    <div className="w-14 shrink-0 text-center rounded-lg bg-gray-50 py-2 self-start">
-                                        <p className="text-[10px] uppercase tracking-wide text-gray-500">Mesa</p>
-                                        <p className="text-2xl font-bold text-gray-900 leading-none mt-0.5">{mesa ?? '—'}</p>
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <p className="text-sm font-semibold text-gray-900 truncate">{e.comanda.nomeCliente} · #{e.numeroPedido}</p>
-                                            <span className={`text-[11px] font-bold tabular-nums shrink-0 ${espera >= 5 ? 'text-red-600' : 'text-gray-500'}`}>{espera} min</span>
+                                <div key={g.chave} className="bg-white rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-green-500 p-3 flex flex-col">
+                                    {/* Mesa e pessoa em linha própria: nome longo não invade os itens */}
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="text-[11px] uppercase tracking-wide text-gray-500 truncate">{g.mesa || 'Sem mesa'}</p>
+                                            <p className="text-base font-bold text-gray-900 leading-tight break-words">{g.nome}</p>
                                         </div>
-                                        <ul className="mt-1 space-y-0.5">
-                                            {e.itens.map((i, idx) => (
-                                                <li key={idx} className="text-[13px] text-gray-700 leading-snug">
+                                        <span className={`text-[11px] font-bold tabular-nums shrink-0 ${espera >= 5 ? 'text-red-600' : 'text-gray-500'}`}>{espera} min</span>
+                                    </div>
+                                    <ul className="mt-2 space-y-0.5 flex-1">
+                                        {g.pedidos.flatMap((e) => e.itens.map((i, idx) => (
+                                            <li key={`${e.id}-${idx}`} className="text-[13px] text-gray-700 leading-snug flex items-start gap-1.5">
+                                                <span className="flex-1">
                                                     <span className="font-semibold">{i.quantidade}x</span> {i.produto.nome}
                                                     {i.observacoes && <span className="block text-[11px] text-amber-700">⚠️ {i.observacoes}</span>}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                        <button
-                                            onClick={() => marcarEntregue(e.id)}
-                                            disabled={entregando === e.id}
-                                            className="mt-2 w-full py-2 rounded-lg bg-green-600 text-white text-xs font-bold active:bg-green-700 hover:bg-green-700 disabled:opacity-60"
-                                        >
-                                            {entregando === e.id ? 'Salvando…' : 'Entregue'}
-                                        </button>
-                                    </div>
+                                                </span>
+                                                {e.destino && <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 shrink-0 mt-0.5">{e.destino === 'BAR' ? 'Bar' : 'Cozinha'}</span>}
+                                            </li>
+                                        )))}
+                                    </ul>
+                                    <button
+                                        onClick={() => marcarTodosEntregues(g.pedidos.map((e) => e.id), g.chave)}
+                                        disabled={entregando === g.chave}
+                                        className="mt-3 w-full py-2 rounded-lg bg-green-600 text-white text-xs font-bold active:bg-green-700 hover:bg-green-700 disabled:opacity-60"
+                                    >
+                                        {entregando === g.chave ? 'Salvando…' : 'Entregue'}
+                                    </button>
                                 </div>
                             );
                         })}
@@ -265,12 +292,22 @@ export default function GarcomPage() {
                                             </p>
                                         )}
                                     </button>
+                                    {pedidosValidos.length === 0 ? (
+                                        // Sem consumo (pedidos recusados ou nenhum): cancela em vez de cobrar
+                                        <button
+                                            onClick={() => cancelarComanda(comanda)}
+                                            className="mt-3 w-full py-2 rounded-lg border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 flex items-center justify-center gap-1.5"
+                                        >
+                                            <X className="w-3.5 h-3.5" /> Cancelar comanda
+                                        </button>
+                                    ) : (
                                     <button
                                         onClick={() => { setPagando(comanda); setMetodo(''); }}
                                         className="mt-3 w-full py-2 rounded-lg border border-gray-200 text-gray-700 text-xs font-semibold hover:bg-gray-50 active:bg-gray-100 flex items-center justify-center gap-1.5"
                                     >
                                         <CreditCard className="w-3.5 h-3.5" /> <span className="sm:hidden">Pagamento</span><span className="hidden sm:inline">Registrar pagamento</span>
                                     </button>
+                                    )}
                                 </div>
                             );
                         })}

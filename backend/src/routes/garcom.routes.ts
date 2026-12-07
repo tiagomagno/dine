@@ -65,6 +65,13 @@ router.post('/comandas/:id/pagar', garcomController.processarPagamento);
 router.post('/comandas/:id/fechar', garcomController.fecharComanda);
 
 /**
+ * @route POST /api/garcom/comandas/:id/cancelar
+ * @desc Cancelar comanda sem consumo (pedidos todos recusados/cancelados)
+ * @access Private (Garçom)
+ */
+router.post('/comandas/:id/cancelar', garcomController.cancelarComanda);
+
+/**
  * @route PUT /api/garcom/mesas/:id/capacidade
  * @desc Ajustar capacidade de uma mesa
  * @access Private (Garçom)
