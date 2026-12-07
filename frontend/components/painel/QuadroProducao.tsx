@@ -154,7 +154,9 @@ export function QuadroProducao({ titulo, icone, destino, slaAtencaoMin, slaUrgen
         const atencao = !pronto && !urgente && segundos >= slaAtencao;
         const corTempo = urgente ? 'text-red-600' : atencao ? 'text-amber-600' : 'text-gray-500';
         const borda = urgente ? 'border-l-red-500' : atencao ? 'border-l-amber-400' : pronto ? 'border-l-green-500' : 'border-l-gray-200';
-        const nome = pedido.comanda.mesaRelacao?.numero ? `${nomeMesa(pedido.comanda.mesaRelacao.numero)}` : pedido.comanda.nomeCliente;
+        // Mesa + quem pediu (cada pessoa da mesa tem a sua comanda)
+        const mesa = pedido.comanda.mesaRelacao?.numero ? nomeMesa(pedido.comanda.mesaRelacao.numero) : '';
+        const nome = [mesa, pedido.comanda.nomeCliente].filter(Boolean).join(' · ');
 
         return (
             <div className={`border border-gray-100 border-l-4 ${borda} rounded-lg p-3 bg-gray-50/50`}>
