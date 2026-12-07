@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { NotFoundError, BadRequestError, ConflictError } from '../types/errors.js';
 import { logger } from '../utils/logger.js';
 
+import { frontendUrl as urlDoFrontend } from '../utils/frontendUrl.js';
 interface CriarMesaDTO {
     estabelecimentoId: string;
     numero: string;
@@ -25,7 +26,7 @@ export class MesaService {
             select: { slug: true },
         });
 
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = urlDoFrontend();
         const slug = estabelecimento?.slug || estabelecimentoId;
         return `${frontendUrl}/loja/${slug}?mesa=${mesaId}`;
     }

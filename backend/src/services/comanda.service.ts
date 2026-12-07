@@ -8,6 +8,7 @@ import { gerarCodigoComanda, calcularTotalComanda } from '../utils/comanda-utils
 import { logger } from '../utils/logger.js';
 import { pedidoService } from './pedido.service.js';
 
+import { frontendUrl as urlDoFrontend } from '../utils/frontendUrl.js';
 export class ComandaService {
     /**
      * Criar nova comanda
@@ -39,7 +40,7 @@ export class ComandaService {
         });
 
         // Gerar QR Code
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = urlDoFrontend();
         const qrCodeUrl = `${frontendUrl}/comanda/${comanda.codigo}`;
 
         let qrCodeDataUrl: string | null = null;

@@ -9,6 +9,7 @@ import { enviarEmailResetSenha } from './email.service.js';
 import { urlImagemOuAtual, corHexOuAtual, percentualOuAtual } from '../utils/url.js';
 import { temaOuAtual, fonteOuAtual, coresAplicacaoOuAtual, modoBannerOuAtual, textoBannerOuAtual, idsProdutosBannerOuAtual } from '../utils/lojaVisual.js';
 
+import { frontendUrl as urlDoFrontend } from '../utils/frontendUrl.js';
 /** Mantém só os produtos que são do próprio estabelecimento (na ordem pedida). */
 async function produtosDaLoja(ids: string[], estabelecimentoId: string): Promise<string[]> {
     if (!ids.length) return [];
@@ -697,7 +698,7 @@ export class AuthService {
 
         logger.info('Token de reset gerado', { userId: usuario.id });
 
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendUrl = urlDoFrontend();
         const linkReset = `${frontendUrl}/auth/resetar-senha?token=${resetToken}`;
 
         // Envio de e-mail nunca deve fazer essa função lançar nem mudar a
