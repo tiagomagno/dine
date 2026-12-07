@@ -108,8 +108,8 @@ brasaburguer.tech): barra de oferta, menu fixo com sacola, banner principal em
 tela cheia, selos (nota só com 5+ avaliações), "Mais pedidos" automático,
 cards com foto grande, rodapé com contato e horários, quantidade no detalhe.
 Menu do painel ganhou o grupo **Minha Loja**: Visualizar loja (`/admin/loja`),
-Cardápio (`/admin/produtos`), Identidade (`/admin/loja/identidade` — logo, capa,
-cor, banners) e Configurações da loja (`/admin/loja/configuracoes` — atendimento,
+Cardápio (`/admin/produtos`) e Configurações da loja (`/admin/loja/configuracoes`,
+com as abas Identidade — logo, capa, cor, banners — e Operacional — atendimento,
 pedido mínimo, pagamento, horários). Gestão > Configurações ficou com empresa,
 endereço e responsável. O formulário é um só
 (`components/painel/ConfiguracoesEstabelecimento.tsx`); cada página escolhe as abas.
@@ -130,9 +130,12 @@ Ainda abertos, em ordem de prioridade:
 - Pedido que fica "recebido" quando a comanda é paga continua na tela do
   bar/cozinha (e no contador do menu). Falta a regra: ao fechar a comanda, o
   que acontece com pedidos ainda não entregues?
-- Produto sem foto aparece com foto aleatória (picsum) no painel.
 
 ### Segurança
+- O evento Socket.IO `join:estabelecimento` não exige login: qualquer um que
+  saiba o id da loja entra na sala e recebe todos os pedidos em tempo real.
+  A loja do cliente **não** usa essa sala (usa `join:comanda` com o código da
+  comanda, só recebe o sinal "mudou"); falta autenticar a sala do painel.
 4. As rotas `/api/comandas` são **públicas**, inclusive listar comandas ativas
    e `PATCH /api/comandas/:id/status`. Precisam de autenticação/escopo.
 5. Comanda individual (sem mesa) não fica salva no navegador.
