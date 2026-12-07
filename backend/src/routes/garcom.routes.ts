@@ -72,6 +72,20 @@ router.post('/comandas/:id/fechar', garcomController.fecharComanda);
 router.post('/comandas/:id/cancelar', garcomController.cancelarComanda);
 
 /**
+ * @route POST /api/garcom/comandas
+ * @desc Equipe abre comanda para um cliente (mesa opcional, celular opcional)
+ * @access Private (Garçom)
+ */
+router.post('/comandas', garcomController.criarComanda);
+
+/**
+ * @route GET /api/garcom/mesas
+ * @desc Mesas da loja com lugares ocupados
+ * @access Private (Garçom)
+ */
+router.get('/mesas', garcomController.listarMesas);
+
+/**
  * @route PUT /api/garcom/mesas/:id/capacidade
  * @desc Ajustar capacidade de uma mesa
  * @access Private (Garçom)
