@@ -182,12 +182,15 @@ export class MesaService {
         const comandasAtivas = await prisma.comanda.count({
             where: {
                 mesaId: id,
-                status: 'ativa',
+                status: { in: ['ativa', 'aguardando_pagamento'] },
             },
         });
 
         if (comandasAtivas > 0) {
-            throw new BadRequestError('Não é possível deletar mesa com comandas ativas');
+            throw new BadRequestError(
+                `Esta mesa tem ${comandasAtivas} ${comandasAtivas === 1 ? 'comanda aberta' : 'comandas abertas'}. ` +
+                'Dê baixa no Caixa antes de excluir a mesa.'
+            );
         }
 
         // Soft delete
