@@ -62,7 +62,13 @@ export default function GarcomPage() {
         const poll = setInterval(() => { if (!document.hidden) carregar(true); }, 8000);
         const aoVoltar = () => { if (!document.hidden) carregar(true); };
         document.addEventListener('visibilitychange', aoVoltar);
-        return () => { clearInterval(poll); document.removeEventListener('visibilitychange', aoVoltar); };
+        const aoFicarPronto = () => { carregar(true); };
+        window.addEventListener('dine:pedido-pronto', aoFicarPronto);
+        return () => {
+            clearInterval(poll);
+            document.removeEventListener('visibilitychange', aoVoltar);
+            window.removeEventListener('dine:pedido-pronto', aoFicarPronto);
+        };
     }, [carregar]);
 
     // Marca como entregues todos os pedidos prontos de uma pessoa

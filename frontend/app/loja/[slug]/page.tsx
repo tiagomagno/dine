@@ -18,6 +18,7 @@ import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 import { nomeMesa } from '@/lib/mesa';
+import { avisarPronto, novosProntos, prepararAviso } from '@/lib/aviso';
 const CORES_PADRAO = '#F26B21';
 const TODAS = '__todas__';
 /** Marca que o cliente escolheu o tema na mão (aí o tema padrão da loja não se impõe) */
@@ -75,13 +76,24 @@ export default function LojaPage() {
     // desta comanda) quando um pedido muda de status; a tela relê a comanda.
     // Reserva: relê a cada 30s e ao voltar para a tela (celular desbloqueado).
     const codigoComanda: string | undefined = comanda?.codigo;
+    const pedidosRef = useRef<any[]>([]);
+    pedidosRef.current = comanda?.pedidos ?? [];
     useEffect(() => {
         if (!codigoComanda || modoPreview) return;
         let ativo = true;
+        const liberarAviso = prepararAviso();
         const reler = async () => {
             try {
                 const atual = await clienteService.obterComanda(codigoComanda);
-                if (ativo) setComanda(atual);
+                if (!ativo) return;
+                const pedidos = atual.pedidos ?? [];
+                if (atual.tipoComanda !== 'delivery' && novosProntos(pedidosRef.current, pedidos).length > 0) {
+                    avisarPronto();
+                    toast.success('Seu pedido está pronto!', { duration: 8000 });
+                }
+                // O aviso só toca na mudança para "pronto"
+                pedidosRef.current = pedidos;
+                setComanda(atual);
             } catch { /* mantém o que já tinha */ }
         };
         const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
@@ -93,6 +105,7 @@ export default function LojaPage() {
         document.addEventListener('visibilitychange', aoVoltar);
         return () => {
             ativo = false;
+            liberarAviso();
             socket.disconnect();
             clearInterval(intervalo);
             document.removeEventListener('visibilitychange', aoVoltar);

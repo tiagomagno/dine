@@ -9,6 +9,8 @@ import { config } from '@/lib/config';
 import { obterStatusHorario } from '@/lib/horario';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import { avisarPronto, prepararAviso } from '@/lib/aviso';
+import { nomeMesa } from '@/lib/mesa';
 
 interface HeaderProps {
     userName?: string;
@@ -22,6 +24,8 @@ interface HeaderProps {
     onTogglePausaLoja?: () => void;
     /** Equipe (não gestor): esconde controles da loja, busca, pedidos e perfil */
     equipe?: boolean;
+    /** Garçom: aviso (som e vibração) só quando um pedido do salão fica pronto */
+    garcom?: boolean;
 }
 
 const STATUS_AGUARDANDO = ['recebido', 'pago', 'aguardando_pagamento', 'confirmado'];
@@ -56,7 +60,7 @@ function iniciais(nome?: string): string {
     return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
 }
 
-export default function Header({ userName, nomeCompleto, userRole, estabelecimentoId, onMenuClick, slug, lojaCfg, pausandoLoja, onTogglePausaLoja, equipe = false }: HeaderProps) {
+export default function Header({ userName, nomeCompleto, userRole, estabelecimentoId, onMenuClick, slug, lojaCfg, pausandoLoja, onTogglePausaLoja, equipe = false, garcom = false }: HeaderProps) {
     const router = useRouter();
     const { logout } = useAuth();
     const [somAtivo, setSomAtivo] = useState(true);
@@ -86,6 +90,8 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
         setSomAtivo(salvo !== 'false');
     }, []);
 
+    useEffect(() => (garcom ? prepararAviso() : undefined), [garcom]);
+
     const carregarPedidosAguardando = async () => {
         try {
             const token = localStorage.getItem('token');
@@ -112,7 +118,17 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
         socketRef.current = socket;
         // Reentra na sala após reconexão (o servidor esquece as salas ao cair)
         socket.on('connect', () => socket.emit('join:estabelecimento', estabelecimentoId));
+        // Garçom: só interessa o que ficou pronto; pedido novo é da produção
+        socket.on('pedido:atualizado', (pedido) => {
+            if (!garcom || pedido?.status !== 'pronto' || pedido.comanda?.tipoComanda === 'delivery') return;
+            avisarPronto({ som: localStorage.getItem('somNotificacao') !== 'false' });
+            const mesa = nomeMesa(pedido.comanda?.mesaRelacao?.numero ?? pedido.comanda?.mesa) || 'Sem mesa';
+            toast.success(`Pronto: ${mesa} · ${pedido.comanda?.nomeCliente ?? ''}`, { duration: 8000 });
+            // A tela do garçom recarrega na hora, sem esperar o próximo ciclo
+            window.dispatchEvent(new Event('dine:pedido-pronto'));
+        });
         socket.on('pedido:novo', () => {
+            if (garcom) return;
             atualizarSino();
             if (localStorage.getItem('somNotificacao') !== 'false') {
                 tocarBeepNovoPedido();
@@ -126,14 +142,18 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
             socket.disconnect();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [estabelecimentoId, equipe]);
+    }, [estabelecimentoId, equipe, garcom]);
 
     const toggleSom = () => {
         const novo = !somAtivo;
         setSomAtivo(novo);
         localStorage.setItem('somNotificacao', String(novo));
-        if (novo) tocarBeepNovoPedido();
-        toast.success(novo ? 'Som de novos pedidos ativado' : 'Som de novos pedidos desativado');
+        if (novo) {
+            if (garcom) avisarPronto();
+            else tocarBeepNovoPedido();
+        }
+        const aviso = garcom ? 'Som de pedido pronto' : 'Som de novos pedidos';
+        toast.success(`${aviso} ${novo ? 'ativado' : 'desativado'}`);
     };
 
     const handleBusca = (e: React.FormEvent) => {
@@ -223,7 +243,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                 <div className="flex items-center gap-2 shrink-0">
                     <button
                         onClick={toggleSom}
-                        title={somAtivo ? 'Desativar som de novos pedidos' : 'Ativar som de novos pedidos'}
+                        title={`${somAtivo ? 'Desativar' : 'Ativar'} som de ${garcom ? 'pedido pronto' : 'novos pedidos'}`}
                         className={`p-2 rounded-lg transition-colors ${somAtivo ? 'text-gray-500 hover:bg-gray-100' : 'text-gray-300 hover:bg-gray-100'}`}
                     >
                         {somAtivo ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}

@@ -199,6 +199,7 @@ export default function PainelLayout({
                     pausandoLoja={pausandoLoja}
                     onTogglePausaLoja={togglePausaLoja}
                     equipe={equipe}
+                    garcom={funcao === 'GARCOM'}
                 />
 
                 {needsConfig && !equipe && (
