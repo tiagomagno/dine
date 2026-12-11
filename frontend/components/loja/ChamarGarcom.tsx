@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Bell, Check } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
-export function ChamarGarcom({ chamando, onChamar }: { chamando: boolean; onChamar: () => Promise<void> }) {
+export function ChamarGarcom({ chamando, contaPedida = false, onChamar }: { chamando: boolean; contaPedida?: boolean; onChamar: () => Promise<void> }) {
     const [enviando, setEnviando] = useState(false);
 
     const chamar = async () => {
@@ -33,7 +33,7 @@ export function ChamarGarcom({ chamando, onChamar }: { chamando: boolean; onCham
                 : 'bg-[var(--cor-botao)] text-white'}`}
         >
             {chamando ? <Check className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
-            {chamando ? 'Garçom avisado' : enviando ? 'Chamando…' : 'Chamar garçom'}
+            {contaPedida ? 'Conta pedida' : chamando ? 'Garçom avisado' : enviando ? 'Chamando…' : 'Chamar garçom'}
         </button>
     );
 }

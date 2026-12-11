@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { config } from '@/lib/config';
@@ -27,7 +28,11 @@ function minutosDesde(iso?: string) {
     return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
 }
 
+const ROTULO_PAGAMENTO: Record<string, string> = { pix: 'Pix', credito: 'Crédito', debito: 'Débito', dinheiro: 'Dinheiro' };
+
 interface Chamado {
+    tipo: 'garcom' | 'conta';
+    formaPagamento?: string;
     comandaId: string;
     nomeCliente: string;
     mesa: string | null;
@@ -159,9 +164,14 @@ export default function GarcomPage() {
                     {chamados.map((c) => (
                         <li key={c.comandaId} className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
                             <div className="min-w-0">
-                                <p className="text-[11px] uppercase tracking-wide text-amber-700">🔔 Chamando · {minutosDesde(c.criadoEm)} min</p>
+                                <p className="text-[11px] uppercase tracking-wide text-amber-700">🔔 {c.tipo === 'conta' ? `Conta · ${ROTULO_PAGAMENTO[c.formaPagamento ?? ''] ?? ''}` : 'Chamando'} · {minutosDesde(c.criadoEm)} min</p>
                                 <p className="text-sm font-bold text-gray-900 break-words">{nomeMesa(c.mesa) || 'Sem mesa'} · {c.nomeCliente}</p>
                             </div>
+                            {c.tipo === 'conta' && (
+                                <Link href={`/garcom/comanda/${c.comandaId}`} className="ml-auto shrink-0 text-xs font-bold text-amber-800 underline">
+                                    Ver conta
+                                </Link>
+                            )}
                             <button onClick={() => atenderChamado(c.comandaId)} className="shrink-0 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
                                 Atendi
                             </button>

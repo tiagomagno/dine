@@ -991,6 +991,7 @@ export default function LojaPage() {
             {comanda && !modoDelivery && !modoPreview && comanda.tipoComanda !== 'delivery' && (
                 <ChamarGarcom
                     chamando={comanda.chamandoGarcom === true}
+                    contaPedida={comanda.contaPedida === true}
                     onChamar={async () => {
                         await clienteService.chamarGarcom(comanda.codigo);
                         setComanda((atual: any) => (atual ? { ...atual, chamandoGarcom: true } : atual));
@@ -999,6 +1000,14 @@ export default function LojaPage() {
             )}
 
             <PainelComanda
+                onPedirConta={modoPreview || modoDelivery ? undefined : async (forma) => {
+                    try {
+                        await clienteService.pedirConta(comanda.codigo, forma);
+                        setComanda((atual: any) => (atual ? { ...atual, chamandoGarcom: true, contaPedida: true } : atual));
+                    } catch {
+                        toast.error('Não foi possível pedir a conta. Chame o garçom.');
+                    }
+                }}
                 aberto={showComanda}
                 onFechar={() => setShowComanda(false)}
                 comanda={comanda}

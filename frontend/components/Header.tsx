@@ -130,7 +130,8 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
         socket.on('garcom:chamado', (chamado) => {
             if (!garcom) return;
             avisarChamado({ som: localStorage.getItem('somNotificacao') !== 'false' });
-            toast(`🔔 ${nomeMesa(chamado?.mesa) || 'Sem mesa'} · ${chamado?.nomeCliente ?? ''} está chamando`, { duration: 8000 });
+            const motivo = chamado?.tipo === 'conta' ? 'pediu a conta' : 'está chamando';
+            toast(`🔔 ${nomeMesa(chamado?.mesa) || 'Sem mesa'} · ${chamado?.nomeCliente ?? ''} ${motivo}`, { duration: 8000 });
             window.dispatchEvent(new Event('dine:chamado'));
         });
         // Outro garçom assumiu: a lista dos demais se atualiza

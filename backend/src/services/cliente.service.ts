@@ -9,7 +9,7 @@ import { produtoService } from './produto.service.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
 import { gerarCodigoComanda, calcularTotalComanda, recalcularTotalComanda } from '../utils/comanda-utils.js';
 import { getIO, isIOInitialized } from '../config/socket.js';
-import { registrarChamado, temChamado } from './chamado.service.js';
+import { registrarChamado, buscarChamado, type FormaPagamento } from './chamado.service.js';
 import { logger } from '../utils/logger.js';
 import { dentroDoHorarioFuncionamento } from '../utils/horario.js';
 import {
@@ -113,8 +113,8 @@ export class ClienteService {
         const totalAcumulado = comanda.pedidos
             .filter((p) => p.status !== 'cancelado')
             .reduce((sum, p) => sum + Number(p.total), 0);
-        const chamandoGarcom = temChamado(comanda.estabelecimentoId, comanda.id);
-        return { ...comanda, totalAcumulado, chamandoGarcom };
+        const chamado = buscarChamado(comanda.estabelecimentoId, comanda.id);
+        return { ...comanda, totalAcumulado, chamandoGarcom: !!chamado, contaPedida: chamado?.tipo === 'conta' };
     }
 
     /**
@@ -122,12 +122,29 @@ export class ClienteService {
      * outras rotas públicas dela.
      */
     async chamarGarcom(codigo: string) {
+        await this.abrirChamado(codigo, 'garcom');
+        return { chamandoGarcom: true };
+    }
+
+    /** Cliente pede a conta, dizendo como pretende pagar. O pagamento segue na casa. */
+    async pedirConta(codigo: string, formaPagamento: FormaPagamento) {
+        await this.abrirChamado(codigo, 'conta', formaPagamento);
+        return { chamandoGarcom: true, contaPedida: true };
+    }
+
+    private async abrirChamado(codigo: string, tipo: 'garcom' | 'conta', formaPagamento?: FormaPagamento) {
         const comanda = await comandaService.buscarPorCodigo(codigo);
         if (!['ativa', 'aguardando_pagamento', 'paga'].includes(comanda.status) || comanda.tipoComanda === 'delivery') {
             throw new BadRequestError('Não é possível chamar o garçom para esta comanda');
         }
 
+        if (tipo === 'conta' && !comanda.pedidos.some((p) => p.status !== 'cancelado' && p.status !== 'recusado')) {
+            throw new BadRequestError('Ainda não há pedidos nesta comanda');
+        }
+
         const { chamado, novo } = registrarChamado(comanda.estabelecimentoId, {
+            tipo,
+            formaPagamento,
             comandaId: comanda.id,
             nomeCliente: comanda.nomeCliente,
             mesa: comanda.mesaRelacao?.numero ?? comanda.mesa ?? null,
@@ -136,7 +153,6 @@ export class ClienteService {
         if (novo && isIOInitialized()) {
             getIO().to(`estabelecimento:${comanda.estabelecimentoId}`).emit('garcom:chamado', chamado);
         }
-        return { chamandoGarcom: true };
     }
 
     /**

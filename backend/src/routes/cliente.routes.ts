@@ -58,6 +58,12 @@ router.get('/comandas/:codigo', validate(visualizarComandaSchema), clienteContro
 router.post('/comandas/:codigo/chamar-garcom', validate(visualizarComandaSchema), clienteController.chamarGarcom);
 
 /**
+ * @route POST /api/cliente/comandas/:codigo/pedir-conta
+ * @desc Pedir a conta, com a forma de pagamento pretendida
+ */
+router.post('/comandas/:codigo/pedir-conta', validate(visualizarComandaSchema), clienteController.pedirConta);
+
+/**
  * @route POST /api/cliente/pagamento/iniciar
  * @desc Iniciar cobrança real (gateway BYOG do estabelecimento) de um pedido ou da comanda inteira
  */

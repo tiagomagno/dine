@@ -610,12 +610,13 @@ const DESTINO_PEDIDO: Record<string, string> = { BAR: 'Bar', COZINHA: 'Cozinha',
  * Painel "Minha comanda": todos os pedidos da visita (status, itens, valores)
  * e o total consumido. A sacola (o que ainda vai ser enviado) é outro painel.
  */
-export function PainelComanda({ aberto, onFechar, comanda, carregando, onDividirConta }: {
+export function PainelComanda({ aberto, onFechar, comanda, carregando, onDividirConta, onPedirConta }: {
     aberto: boolean;
     onFechar: () => void;
     comanda: any;
     carregando: boolean;
     onDividirConta?: () => void;
+    onPedirConta?: (formaPagamento: string) => Promise<void>;
 }) {
     if (!aberto || !comanda) return null;
     const pedidos = [...(comanda.pedidos ?? [])].sort((a: any, b: any) => b.numeroPedido - a.numeroPedido);
@@ -685,12 +686,56 @@ export function PainelComanda({ aberto, onFechar, comanda, carregando, onDividir
                         <button onClick={onDividirConta} className="mt-3 w-full bg-[var(--cor-botao)] text-white py-3 rounded-xl font-bold hover:opacity-90">
                             Dividir e pagar conta
                         </button>
+                    ) : onPedirConta && pedidos.some((p: any) => p.status !== 'cancelado' && p.status !== 'recusado') ? (
+                        <PedirConta pedida={comanda.contaPedida === true} onPedir={onPedirConta} />
                     ) : (
-                        <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">O pagamento é feito no estabelecimento. Para fechar a conta, chame o garçom.</p>
+                        <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">O pagamento é feito no estabelecimento.</p>
                     )}
                 </div>
             </div>
         </div>
+    );
+}
+
+const FORMAS_PAGAMENTO = [['pix', 'Pix'], ['credito', 'Crédito'], ['debito', 'Débito'], ['dinheiro', 'Dinheiro']] as const;
+
+/** Pede a conta já dizendo como vai pagar, para o garçom ir com a maquininha ou o troco */
+function PedirConta({ pedida, onPedir }: { pedida: boolean; onPedir: (formaPagamento: string) => Promise<void> }) {
+    const [escolhendo, setEscolhendo] = useState(false);
+    const [enviando, setEnviando] = useState(false);
+
+    const pedir = async (forma: string) => {
+        setEnviando(true);
+        try {
+            await onPedir(forma);
+            setEscolhendo(false);
+        } finally {
+            setEnviando(false);
+        }
+    };
+
+    if (pedida) {
+        return <p role="status" className="mt-3 text-center py-3 rounded-xl bg-green-50 dark:bg-green-500/10 text-sm font-bold text-green-700 dark:text-green-400">Conta pedida. O garçom vai até você.</p>;
+    }
+
+    return escolhendo ? (
+        <div className="mt-3">
+            <p className="text-xs font-semibold text-gray-600 dark:text-neutral-300 mb-2">Como você vai pagar?</p>
+            <div className="grid grid-cols-2 gap-2">
+                {FORMAS_PAGAMENTO.map(([id, rotulo]) => (
+                    <button key={id} onClick={() => pedir(id)} disabled={enviando} className="py-3 rounded-xl border border-gray-200 dark:border-white/10 text-sm font-bold text-gray-900 dark:text-white disabled:opacity-60">
+                        {rotulo}
+                    </button>
+                ))}
+            </div>
+        </div>
+    ) : (
+        <>
+            <button onClick={() => setEscolhendo(true)} className="mt-3 w-full bg-[var(--cor-botao)] text-white py-3 rounded-xl font-bold hover:opacity-90">
+                Pedir a conta
+            </button>
+            <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400 text-center">O pagamento é feito no estabelecimento.</p>
+        </>
     );
 }
 
