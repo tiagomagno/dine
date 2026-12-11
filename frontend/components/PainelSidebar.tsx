@@ -30,6 +30,8 @@ import {
     Receipt,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ehEquipe, podeAcessar, telaInicial } from '@/lib/acesso';
+import type { UserRole } from '@/types/auth';
 import { featureForPath, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 const getMenu = (isDeliveryOnly: boolean) => [
@@ -100,15 +102,17 @@ interface PainelSidebarProps {
     mobileOpen?: boolean;
     onMobileClose?: () => void;
     features?: Record<FeatureKey, boolean>;
+    funcao?: UserRole;
 }
 
-export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = false, onMobileClose, features = DEFAULT_FEATURES }: PainelSidebarProps) {
+export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = false, onMobileClose, features = DEFAULT_FEATURES, funcao }: PainelSidebarProps) {
+    const equipe = ehEquipe(funcao);
     const pathname = usePathname();
     const menu = getMenu(isDeliveryOnly)
         .map((block) => ('items' in block
             ? { ...block, items: (block.items ?? []).filter((item) => {
                 const feature = featureForPath(item.href);
-                return !feature || features[feature];
+                return (!feature || features[feature]) && podeAcessar(funcao, item.href);
             }) }
             : block))
         .filter((block) => !('items' in block) || (block.items ?? []).length > 0);
@@ -129,7 +133,8 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
     useEffect(() => {
         const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
         const token = localStorage.getItem('token');
-        if (!token) return;
+        // Contadores só para quem acessa a produção (o garçom não tem essa permissão)
+        if (!token || !podeAcessar(funcao, '/bar')) return;
 
         const carregarBadges = async () => {
             try {
@@ -148,7 +153,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
         carregarBadges();
         const poll = setInterval(carregarBadges, 20000);
         return () => clearInterval(poll);
-    }, []);
+    }, [funcao]);
 
     const badgeFor = (key?: 'cozinha' | 'bar' | 'sobremesas') => (key ? badges[key] : 0);
 
@@ -168,9 +173,9 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
                 mobileOpen ? 'translate-x-0' : '-translate-x-full'
             )}>
                 <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                    <Link href="/admin/dashboard" className="flex items-center gap-2">
+                    <Link href={equipe ? telaInicial(funcao) : '/admin/dashboard'} className="flex items-center gap-2">
                         <Store className="w-8 h-8 text-primary-600" />
-                        <span className="font-bold text-gray-900">Painel de Gestão</span>
+                        <span className="font-bold text-gray-900">{equipe ? 'Painel da Equipe' : 'Painel de Gestão'}</span>
                     </Link>
                     <button onClick={onMobileClose} className="md:hidden p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg">
                         <X className="w-5 h-5" />
@@ -178,19 +183,21 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
                 </div>
 
                 <nav className="flex-1 p-3 space-y-6 overflow-y-auto">
+                    {!equipe && (
                     <Link
-                        href="/admin/dashboard"
-                        onClick={onMobileClose}
-                        className={cn(
-                            'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-                            isActive('/admin/dashboard')
-                                ? 'bg-primary-50 text-primary-700'
-                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                        )}
-                    >
-                        <LayoutDashboard className="w-5 h-5 shrink-0" />
-                        Visão geral
-                    </Link>
+                            href="/admin/dashboard"
+                            onClick={onMobileClose}
+                            className={cn(
+                                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                                isActive('/admin/dashboard')
+                                    ? 'bg-primary-50 text-primary-700'
+                                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                            )}
+                        >
+                            <LayoutDashboard className="w-5 h-5 shrink-0" />
+                            Visão geral
+                        </Link>
+                    )}
 
                     {menu.filter((m): m is { section: string; items: Array<{ title: string; href: string; icon: typeof LayoutDashboard; badgeKey?: 'cozinha' | 'bar' | 'sobremesas' }> } => 'section' in m && !!m.section && m.items.length > 0).map((block) => {
                         const colapsada = !!colapsadas[block.section];

@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { User, UserRole } from '@/types/auth';
+import { User } from '@/types/auth';
+import { ehEquipe, funcaoDoUsuario, funcaoSalva, telaInicial } from '@/lib/acesso';
 import { authService } from '@/services/auth.service';
 import { ApiError } from '@/services/api';
 
@@ -27,19 +28,6 @@ const PUBLIC_ROUTES = [
     '/acesso',
     '/operacao/login',
 ];
-
-// Tela inicial de cada função
-const TELA_INICIAL: Partial<Record<UserRole, string>> = {
-    ADMIN: '/admin',
-    GARCOM: '/garcom',
-    COZINHA: '/cozinha',
-    BAR: '/bar',
-    ENTREGADOR: '/entregador',
-};
-
-const FUNCOES_OPERACIONAIS: UserRole[] = ['GARCOM', 'COZINHA', 'BAR', 'ENTREGADOR'];
-
-const funcaoDoUsuario = (u?: User | null) => u?.workspaces?.[0]?.role;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
@@ -105,8 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             localStorage.setItem('user', JSON.stringify(user));
             setUser(user);
 
-            const funcao = funcaoDoUsuario(user);
-            router.push((funcao && TELA_INICIAL[funcao]) || '/');
+            router.push(telaInicial(funcaoDoUsuario(user)));
         } catch (error) {
             console.error('❌ Login error:', error);
             throw error;
@@ -114,18 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const logout = () => {
-        const userData = localStorage.getItem('user');
-        let funcao: UserRole | undefined;
-        try {
-            if (userData) funcao = funcaoDoUsuario(JSON.parse(userData));
-        } catch { /* noop */ }
+        const funcao = funcaoSalva();
 
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
 
         // Operacionais voltam para /operacao/login; admin/gestor para /auth/login
-        if (funcao && FUNCOES_OPERACIONAIS.includes(funcao)) {
+        if (ehEquipe(funcao)) {
             router.push('/operacao/login');
         } else {
             router.push('/auth/login');

@@ -5,6 +5,8 @@ import { useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import PainelSidebar from '@/components/PainelSidebar';
 import Header from '@/components/Header';
+import { funcaoDoUsuario, funcaoSalva, podeAcessar, telaInicial, ehEquipe } from '@/lib/acesso';
+import type { UserRole } from '@/types/auth';
 import { featureForPath, fetchFeatureFlags, DEFAULT_FEATURES, FEATURE_LABELS, type FeatureKey } from '@/lib/features';
 
 export default function PainelLayout({
@@ -26,6 +28,22 @@ export default function PainelLayout({
     const [slug, setSlug] = useState<string | undefined>(undefined);
     const [lojaCfg, setLojaCfg] = useState<Record<string, unknown> | null>(null);
     const [pausandoLoja, setPausandoLoja] = useState(false);
+    const [funcao, setFuncao] = useState<UserRole | undefined>(undefined);
+    // Só mostra a tela depois de saber quem está logado
+    const [funcaoLida, setFuncaoLida] = useState(false);
+
+    useEffect(() => {
+        setFuncao(funcaoSalva());
+        setFuncaoLida(true);
+    }, []);
+
+    const permitido = podeAcessar(funcao, pathname);
+    const equipe = ehEquipe(funcao);
+
+    // Equipe que abrir uma tela de outra função volta para a própria
+    useEffect(() => {
+        if (funcaoLida && !permitido) router.replace(telaInicial(funcao));
+    }, [funcaoLida, permitido, funcao, router]);
 
     useEffect(() => {
         const token = localStorage.getItem('token');
@@ -51,6 +69,8 @@ export default function PainelLayout({
 
                 if (response.ok) {
                     const data = await response.json();
+                    const funcaoAtual = funcaoDoUsuario(data);
+                    if (funcaoAtual) setFuncao(funcaoAtual);
                     if (data.nome) {
                         // Pega o primeiro nome
                         setUserName(data.nome.split(' ')[0]);
@@ -165,6 +185,7 @@ export default function PainelLayout({
                 mobileOpen={mobileMenuOpen}
                 onMobileClose={() => setMobileMenuOpen(false)}
                 features={features}
+                funcao={funcao}
             />
             <div className="flex-1 flex flex-col min-w-0">
                 <Header
@@ -177,9 +198,10 @@ export default function PainelLayout({
                     lojaCfg={lojaCfg}
                     pausandoLoja={pausandoLoja}
                     onTogglePausaLoja={togglePausaLoja}
+                    equipe={equipe}
                 />
 
-                {needsConfig && (
+                {needsConfig && !equipe && (
                     <div className="bg-[#e9463c]/10 border-b border-[#e9463c]/20 px-6 py-3 flex items-center justify-between gap-4 relative z-10 transition-all">
                         <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-full bg-[#e9463c]/20 flex items-center justify-center shrink-0">
@@ -199,7 +221,7 @@ export default function PainelLayout({
                 )}
 
                 <main className="flex-1 overflow-auto p-6">
-                    {children}
+                    {funcaoLida && permitido ? children : null}
                 </main>
             </div>
         </div>

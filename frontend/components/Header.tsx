@@ -20,6 +20,8 @@ interface HeaderProps {
     lojaCfg?: Record<string, unknown> | null;
     pausandoLoja?: boolean;
     onTogglePausaLoja?: () => void;
+    /** Equipe (não gestor): esconde controles da loja, busca, pedidos e perfil */
+    equipe?: boolean;
 }
 
 const STATUS_AGUARDANDO = ['recebido', 'pago', 'aguardando_pagamento', 'confirmado'];
@@ -54,7 +56,7 @@ function iniciais(nome?: string): string {
     return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
 }
 
-export default function Header({ userName, nomeCompleto, userRole, estabelecimentoId, onMenuClick, slug, lojaCfg, pausandoLoja, onTogglePausaLoja }: HeaderProps) {
+export default function Header({ userName, nomeCompleto, userRole, estabelecimentoId, onMenuClick, slug, lojaCfg, pausandoLoja, onTogglePausaLoja, equipe = false }: HeaderProps) {
     const router = useRouter();
     const { logout } = useAuth();
     const [somAtivo, setSomAtivo] = useState(true);
@@ -100,8 +102,10 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
     useEffect(() => {
         if (!estabelecimentoId) return;
 
-        carregarPedidosAguardando();
-        const poll = setInterval(carregarPedidosAguardando, 30000);
+        // A lista de pedidos é só do gestor; a equipe fica apenas com o som
+        const atualizarSino = () => { if (!equipe) carregarPedidosAguardando(); };
+        atualizarSino();
+        const poll = setInterval(atualizarSino, 30000);
 
         // A sala da loja exige o token de login (o servidor confere a equipe)
         const socket = io(config.socketUrl, { auth: { token: localStorage.getItem('token') } });
@@ -109,7 +113,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
         // Reentra na sala após reconexão (o servidor esquece as salas ao cair)
         socket.on('connect', () => socket.emit('join:estabelecimento', estabelecimentoId));
         socket.on('pedido:novo', () => {
-            carregarPedidosAguardando();
+            atualizarSino();
             if (localStorage.getItem('somNotificacao') !== 'false') {
                 tocarBeepNovoPedido();
             }
@@ -122,7 +126,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
             socket.disconnect();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [estabelecimentoId]);
+    }, [estabelecimentoId, equipe]);
 
     const toggleSom = () => {
         const novo = !somAtivo;
@@ -165,7 +169,7 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                     >
                         <Menu className="w-5 h-5" />
                     </button>
-                    {lojaCfg && (
+                    {lojaCfg && !equipe && (
                         <div className="hidden md:flex items-center gap-3 shrink-0 pr-4 border-r border-gray-200">
                             <span className={cn('w-2 h-2 rounded-full shrink-0', lojaAberta ? 'bg-green-500' : 'bg-gray-300')} />
                             <div className="leading-tight hidden lg:block">
@@ -201,16 +205,18 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                             )}
                         </div>
                     )}
-                    <form onSubmit={handleBusca} className="hidden md:block relative w-40 lg:w-64 shrink-0">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            type="text"
-                            value={busca}
-                            onChange={(e) => setBusca(e.target.value)}
-                            placeholder="Buscar pedido, cliente…"
-                            className="w-full pl-9 pr-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/20 transition-all"
-                        />
-                    </form>
+                    {!equipe && (
+                        <form onSubmit={handleBusca} className="hidden md:block relative w-40 lg:w-64 shrink-0">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <input
+                                type="text"
+                                value={busca}
+                                onChange={(e) => setBusca(e.target.value)}
+                                placeholder="Buscar pedido, cliente…"
+                                className="w-full pl-9 pr-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:ring-2 focus:ring-[#e9463c]/20 transition-all"
+                            />
+                        </form>
+                    )}
                 </div>
 
                 {/* Ações */}
@@ -223,18 +229,20 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
                         {somAtivo ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
                     </button>
 
-                    <button
-                        onClick={() => router.push('/admin/pedidos')}
-                        title={pedidosAguardando > 0 ? `${pedidosAguardando} pedido(s) aguardando atenção` : 'Nenhum pedido aguardando'}
-                        className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
-                    >
-                        <Bell className="w-5 h-5" />
-                        {pedidosAguardando > 0 && (
-                            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e9463c] text-white text-[10px] font-bold flex items-center justify-center">
-                                {pedidosAguardando > 9 ? '9+' : pedidosAguardando}
-                            </span>
-                        )}
-                    </button>
+                    {!equipe && (
+                        <button
+                            onClick={() => router.push('/admin/pedidos')}
+                            title={pedidosAguardando > 0 ? `${pedidosAguardando} pedido(s) aguardando atenção` : 'Nenhum pedido aguardando'}
+                            className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
+                        >
+                            <Bell className="w-5 h-5" />
+                            {pedidosAguardando > 0 && (
+                                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e9463c] text-white text-[10px] font-bold flex items-center justify-center">
+                                    {pedidosAguardando > 9 ? '9+' : pedidosAguardando}
+                                </span>
+                            )}
+                        </button>
+                    )}
 
                     <div className="w-px h-8 bg-gray-200 mx-1" />
 
@@ -258,16 +266,18 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
 
                         {menuAberto && (
                             <div role="menu" className="absolute right-0 mt-2 w-52 bg-white rounded-xl border border-gray-100 shadow-lg py-1.5 z-50">
-                                <button
-                                    role="menuitem"
-                                    onClick={() => { setMenuAberto(false); router.push('/admin/configuracoes'); }}
-                                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                                >
-                                    <UserCog className="w-4 h-4 text-gray-400" />
-                                    Perfil
-                                </button>
+                                {!equipe && (
+                                    <button
+                                        role="menuitem"
+                                        onClick={() => { setMenuAberto(false); router.push('/admin/configuracoes'); }}
+                                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                                    >
+                                        <UserCog className="w-4 h-4 text-gray-400" />
+                                        Perfil
+                                    </button>
+                                )}
                                 {/* Em telas pequenas os controles da loja saem do topo e ficam aqui */}
-                                {lojaCfg && (
+                                {lojaCfg && !equipe && (
                                     <div className="md:hidden">
                                         <div className="my-1 h-px bg-gray-100" />
                                         <p className="px-4 pt-1.5 pb-1 text-[11px] font-semibold text-gray-400">
