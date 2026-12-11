@@ -8,6 +8,7 @@ import { io, Socket } from 'socket.io-client';
 import { config } from '@/lib/config';
 import { obterStatusHorario } from '@/lib/horario';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface HeaderProps {
     userName?: string;
@@ -55,6 +56,7 @@ function iniciais(nome?: string): string {
 
 export default function Header({ userName, nomeCompleto, userRole, estabelecimentoId, onMenuClick, slug, lojaCfg, pausandoLoja, onTogglePausaLoja }: HeaderProps) {
     const router = useRouter();
+    const { logout } = useAuth();
     const [somAtivo, setSomAtivo] = useState(true);
     const [pedidosAguardando, setPedidosAguardando] = useState(0);
     const [busca, setBusca] = useState('');
@@ -137,14 +139,14 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
     };
 
     const handleLogout = () => {
-        localStorage.removeItem('token');
         localStorage.removeItem('comandaCodigo');
         localStorage.removeItem('comandaId');
         localStorage.removeItem('formaPagamento');
         localStorage.removeItem('mesa');
 
         toast.success('Logout realizado com sucesso!');
-        router.push('/auth/login');
+        // Encerra a sessão e volta à tela de entrada da função (equipe ou gestor)
+        logout();
     };
 
     const statusHorario = obterStatusHorario(lojaCfg ?? null);
