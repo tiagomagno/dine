@@ -1,3 +1,4 @@
+import type { StatusPedido } from '@prisma/client';
 import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { comandaService, pedidoService, mesaService } from '../services/index.js';
@@ -5,6 +6,8 @@ import { asyncHandler } from '../middlewares/error.middleware.js';
 import { BadRequestError } from '../types/errors.js';
 import prisma from '../config/database.js';
 import { logger } from '../utils/logger.js';
+import { getIO, isIOInitialized, notificarComanda } from '../config/socket.js';
+import { atenderChamado, listarChamados } from '../services/chamado.service.js';
 
 export const listarComandas = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { status, mesaId } = req.query;
@@ -272,17 +275,11 @@ export const desfazerGrupoMesas = asyncHandler(async (_req: AuthRequest, res: Re
     res.json({ message: 'Not implemented yet' });
 });
 
-/**
- * Pedidos prontos para o garçom levar à mesa (consumo no local).
- * Delivery fica na Expedição. Mais antigos primeiro (quem esperou mais).
- */
-export const listarEntregas = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
-    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
-
-    const pedidos = await prisma.pedido.findMany({
+/** Pedidos de consumo no local de comandas abertas (delivery fica na Expedição) */
+function pedidosDoSalao(estabelecimentoId: string, status: StatusPedido[]) {
+    return prisma.pedido.findMany({
         where: {
-            status: 'pronto',
+            status: { in: status },
             comanda: {
                 estabelecimentoId,
                 status: { in: ['ativa', 'aguardando_pagamento', 'paga'] },
@@ -292,6 +289,7 @@ export const listarEntregas = asyncHandler(async (req: AuthRequest, res: Respons
         select: {
             id: true,
             numeroPedido: true,
+            status: true,
             destino: true,
             prontoAt: true,
             createdAt: true,
@@ -302,8 +300,26 @@ export const listarEntregas = asyncHandler(async (req: AuthRequest, res: Respons
         },
         orderBy: [{ prontoAt: 'asc' }, { createdAt: 'asc' }],
     });
+}
 
-    res.json(pedidos);
+/**
+ * Pedidos prontos para o garçom levar à mesa. Mais antigos primeiro (quem esperou mais).
+ */
+export const listarEntregas = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+
+    res.json(await pedidosDoSalao(estabelecimentoId, ['pronto']));
+});
+
+/**
+ * Pedidos ainda no bar ou na cozinha, só para o garçom acompanhar.
+ */
+export const listarAndamento = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId || req.user?.estabelecimentoId;
+    if (!estabelecimentoId) throw new BadRequestError('Estabelecimento não identificado');
+
+    res.json(await pedidosDoSalao(estabelecimentoId, ['recebido', 'pago', 'confirmado', 'em_preparo']));
 });
 
 /**
@@ -321,4 +337,32 @@ export const marcarEntregue = asyncHandler(async (req: AuthRequest, res: Respons
     const atualizado = await pedidoService.atualizarStatus(id, 'entregue', req.userId);
     logger.info('Pedido entregue pelo garçom', { pedidoId: id, userId: req.userId });
     res.json(atualizado);
+});
+
+/**
+ * Mesas chamando o garçom agora
+ */
+export const listarChamadosAbertos = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId;
+    if (!estabelecimentoId) {
+        throw new BadRequestError('Estabelecimento não identificado');
+    }
+    res.json(listarChamados(estabelecimentoId));
+});
+
+/**
+ * Garçom assume o chamado: some para todos e o cliente pode chamar de novo
+ */
+export const atender = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId;
+    const { comandaId } = req.params;
+    if (!estabelecimentoId) {
+        throw new BadRequestError('Estabelecimento não identificado');
+    }
+    // A chave é a loja do token: não alcança chamado de outra casa
+    if (atenderChamado(estabelecimentoId, comandaId)) {
+        notificarComanda(comandaId);
+        if (isIOInitialized()) getIO().to(`estabelecimento:${estabelecimentoId}`).emit('garcom:atendido', { comandaId });
+    }
+    res.json({ ok: true });
 });

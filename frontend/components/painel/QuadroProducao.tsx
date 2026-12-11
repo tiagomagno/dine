@@ -11,6 +11,7 @@ import { Clock, Flame } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { config } from '@/lib/config';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import DisponibilidadeItens from '@/components/painel/DisponibilidadeItens';
 
 import { nomeMesa } from '@/lib/mesa';
 interface PedidoItem {
@@ -74,6 +75,8 @@ export function QuadroProducao({ titulo, icone, destino, slaAtencaoMin, slaUrgen
     const [loading, setLoading] = useState(true);
     const [salvando, setSalvando] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
+    const [itensAbertos, setItensAbertos] = useState(false);
+    const fecharItens = useCallback(() => setItensAbertos(false), []);
 
     const slaAtencao = slaAtencaoMin * 60;
     const slaUrgente = slaUrgenteMin * 60;
@@ -252,8 +255,16 @@ export function QuadroProducao({ titulo, icone, destino, slaAtencaoMin, slaUrgen
                         </span>
                         Ao vivo
                     </span>
+                    <button
+                        onClick={() => setItensAbertos(true)}
+                        className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-50"
+                    >
+                        Esgotar item
+                    </button>
                 </div>
             </div>
+
+            {itensAbertos && <DisponibilidadeItens destino={destino} onFechar={fecharItens} />}
 
             <div className="flex gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:overflow-visible">
                 {colunas.map(coluna => (

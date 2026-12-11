@@ -141,6 +141,13 @@ io.on('connection', (socket) => {
         }
     });
 
+    // Loja aberta no celular: recebe só o sinal de que o cardápio mudou
+    // (o cardápio é público, então não há o que proteger aqui)
+    socket.on('join:cardapio', (estabelecimentoId: unknown) => {
+        if (typeof estabelecimentoId !== 'string' || !/^[0-9a-f-]{36}$/i.test(estabelecimentoId)) return;
+        socket.join(`cardapio:${estabelecimentoId}`);
+    });
+
     socket.on('disconnect', () => {
         logger.info('Cliente WebSocket desconectado', { socketId: socket.id });
     });

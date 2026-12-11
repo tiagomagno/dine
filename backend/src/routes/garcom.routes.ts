@@ -30,6 +30,25 @@ router.get('/comandas/:id', garcomController.visualizarComanda);
 router.get('/entregas', garcomController.listarEntregas);
 
 /**
+ * @route GET /api/garcom/andamento
+ * @desc Pedidos no bar/cozinha, para acompanhamento
+ * @access Private (Garçom)
+ */
+router.get('/andamento', garcomController.listarAndamento);
+
+/**
+ * @route GET /api/garcom/chamados
+ * @desc Mesas chamando o garçom
+ */
+router.get('/chamados', garcomController.listarChamadosAbertos);
+
+/**
+ * @route POST /api/garcom/chamados/:comandaId/atender
+ * @desc Garçom assume o chamado
+ */
+router.post('/chamados/:comandaId/atender', garcomController.atender);
+
+/**
  * @route POST /api/garcom/pedidos/:id/entregue
  * @desc Garçom marca o pedido como entregue na mesa
  * @access Private (Garçom)

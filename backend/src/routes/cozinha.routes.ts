@@ -29,4 +29,18 @@ router.put('/pedidos/:id/status', cozinhaController.atualizarStatusPedido);
  */
 router.get('/estatisticas', cozinhaController.obterEstatisticas);
 
+/**
+ * @route GET /api/cozinha/produtos?destino=
+ * @desc Itens da área com disponibilidade
+ * @access Private (Cozinha/Bar)
+ */
+router.get('/produtos', cozinhaController.listarProdutos);
+
+/**
+ * @route PUT /api/cozinha/produtos/:id/disponibilidade
+ * @desc Esgotar ou repor um item da própria área
+ * @access Private (Cozinha/Bar)
+ */
+router.put('/produtos/:id/disponibilidade', cozinhaController.definirDisponibilidade);
+
 export default router;

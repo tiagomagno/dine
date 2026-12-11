@@ -1,3 +1,4 @@
+import { notificarCardapio } from '../config/socket.js';
 import prisma from '../config/database.js';
 import { CriarProdutoDTO } from '../types/dto.js';
 import { NotFoundError, BadRequestError } from '../types/errors.js';
@@ -118,6 +119,8 @@ export class ProdutoService {
             include: produtoInclude,
         });
 
+        if (data.disponivel !== undefined) notificarCardapio(produto.categoria.estabelecimentoId);
+
         logger.info('Produto atualizado', { produtoId: id });
         return produto;
     }
@@ -157,6 +160,8 @@ export class ProdutoService {
             },
             include: produtoInclude,
         });
+
+        notificarCardapio(produto.categoria.estabelecimentoId);
 
         logger.info('Disponibilidade do produto alterada', {
             produtoId: id,

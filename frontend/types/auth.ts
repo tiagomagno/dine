@@ -1,11 +1,11 @@
-export type UserRole = 'ADMIN' | 'GESTOR' | 'GARCOM' | 'COZINHA' | 'BAR' | 'CAIXA' | 'CLIENTE';
+export type UserRole = 'ADMIN' | 'GESTOR' | 'GARCOM' | 'COZINHA' | 'BAR' | 'ENTREGADOR' | 'CLIENTE';
 
 export interface User {
     id: string;
     nome: string;
     email?: string;
-    role: UserRole;
-    estabelecimentoId: string;
+    // A API devolve a função por loja, em `workspaces`
+    workspaces?: { role: UserRole; estabelecimentoId: string }[];
 }
 
 export interface AuthResponse {

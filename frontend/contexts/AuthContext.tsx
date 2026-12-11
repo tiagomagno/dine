@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { User } from '@/types/auth';
+import { ehEquipe, funcaoDoUsuario, funcaoSalva, telaInicial } from '@/lib/acesso';
 import { authService } from '@/services/auth.service';
 import { ApiError } from '@/services/api';
 
@@ -92,26 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             localStorage.setItem('user', JSON.stringify(user));
             setUser(user);
 
-            switch (user.role) {
-                case 'GESTOR':
-                case 'ADMIN':
-                    router.push('/admin');
-                    break;
-                case 'GARCOM':
-                    router.push('/garcom');
-                    break;
-                case 'COZINHA':
-                    router.push('/cozinha');
-                    break;
-                case 'BAR':
-                    router.push('/bar');
-                    break;
-                case 'CAIXA':
-                    router.push('/caixa');
-                    break;
-                default:
-                    router.push('/');
-            }
+            router.push(telaInicial(funcaoDoUsuario(user)));
         } catch (error) {
             console.error('❌ Login error:', error);
             throw error;
@@ -119,19 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const logout = () => {
-        const userData = localStorage.getItem('user');
-        let role = '';
-        try {
-            if (userData) role = JSON.parse(userData)?.role ?? '';
-        } catch { /* noop */ }
+        const funcao = funcaoSalva();
 
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
 
         // Operacionais voltam para /operacao/login; admin/gestor para /auth/login
-        const operacionalRoles = ['GARCOM', 'COZINHA', 'BAR', 'CAIXA'];
-        if (operacionalRoles.includes(role)) {
+        if (ehEquipe(funcao)) {
             router.push('/operacao/login');
         } else {
             router.push('/auth/login');

@@ -1,3 +1,5 @@
+import { FORMAS_PAGAMENTO } from '../services/chamado.service.js';
+import { BadRequestError } from '../types/errors.js';
 import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { clienteService } from '../services/cliente.service.js';
@@ -36,6 +38,22 @@ export const visualizarComanda = asyncHandler(async (req: AuthRequest, res: Resp
     const { codigo } = req.params;
     const comanda = await clienteService.visualizarComanda(codigo);
     res.json(comanda);
+});
+
+/** Chamar o garçom até a mesa */
+export const chamarGarcom = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { codigo } = req.params;
+    res.json(await clienteService.chamarGarcom(codigo));
+});
+
+/** Pedir a conta até a mesa */
+export const pedirConta = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { codigo } = req.params;
+    const forma = FORMAS_PAGAMENTO.find((f) => f === req.body?.formaPagamento);
+    if (!forma) {
+        throw new BadRequestError('Informe a forma de pagamento');
+    }
+    res.json(await clienteService.pedirConta(codigo, forma));
 });
 
 /** Iniciar cobrança real (gateway BYOG) de um pedido ou da comanda inteira */

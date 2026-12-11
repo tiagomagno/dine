@@ -10,9 +10,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 const meMock = vi.fn();
+const loginMock = vi.fn();
 vi.mock('@/services/auth.service', () => ({
     authService: {
         me: () => meMock(),
+        login: (codigo: string) => loginMock(codigo),
     },
 }));
 
@@ -84,5 +86,41 @@ describe('AuthContext — não desloga em falha transitória (@/services/api Api
         await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('logado:u1'));
 
         expect(localStorage.getItem('token')).toBe('fake-token');
+    });
+});
+
+describe('AuthContext — leva cada função da equipe à própria tela', () => {
+    beforeEach(() => {
+        vi.stubGlobal('localStorage', createLocalStorageMock());
+        mockPush.mockClear();
+        meMock.mockResolvedValue({ id: 'u1', nome: 'Equipe' });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    function Entrar() {
+        const { login } = useAuth();
+        return <button onClick={() => login('CODIGO')}>entrar</button>;
+    }
+
+    it.each([
+        ['GARCOM', '/garcom'],
+        ['COZINHA', '/cozinha'],
+        ['BAR', '/bar'],
+        ['ENTREGADOR', '/entregador'],
+        ['ADMIN', '/admin'],
+    ])('%s entra em %s', async (role, rota) => {
+        loginMock.mockResolvedValue({
+            token: 't',
+            user: { id: 'u1', nome: 'Equipe', workspaces: [{ role, estabelecimentoId: 'e1' }] },
+        });
+
+        render(<AuthProvider><Entrar /></AuthProvider>);
+        screen.getByText('entrar').click();
+
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith(rota));
     });
 });

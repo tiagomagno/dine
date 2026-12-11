@@ -2,7 +2,9 @@ import { Response } from 'express';
 import { AuthRequest } from '../types/express.js';
 import { pedidoService } from '../services/pedido.service.js';
 import { asyncHandler } from '../middlewares/error.middleware.js';
-import { BadRequestError } from '../types/errors.js';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../types/errors.js';
+import { notificarCardapio } from '../config/socket.js';
+import type { DestinoCategoria } from '@prisma/client';
 import prisma from '../config/database.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
 import { logger } from '../utils/logger.js';
@@ -159,4 +161,73 @@ export const obterEstatisticas = asyncHandler(async (req: AuthRequest, res: Resp
         entreguesHoje,
         total: novos + emPreparo + prontos,
     });
+});
+
+/**
+ * Áreas que cada função pode esgotar: o bar cuida só do bar; a cozinha cuida da
+ * cozinha e das sobremesas; o gestor, de tudo.
+ */
+function areasDaFuncao(tipo?: string): DestinoCategoria[] {
+    if (tipo === 'bar') return ['BAR'];
+    if (tipo === 'cozinha') return ['COZINHA', 'SOBREMESAS'];
+    return ['BAR', 'COZINHA', 'SOBREMESAS'];
+}
+
+/**
+ * Itens do cardápio da área, com o estado "disponível / esgotado"
+ */
+export const listarProdutos = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId;
+    if (!estabelecimentoId) {
+        throw new BadRequestError('Estabelecimento não identificado');
+    }
+
+    const areas = areasDaFuncao(req.userTipo);
+    const destino = areas.find((a) => a === req.query.destino);
+    if (!destino) {
+        throw new ForbiddenError('Essa área não é da sua função');
+    }
+
+    const produtos = await prisma.produto.findMany({
+        where: { categoria: { estabelecimentoId, destino, ativo: true } },
+        select: { id: true, nome: true, disponivel: true, categoria: { select: { nome: true } } },
+        orderBy: [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }],
+    });
+
+    res.json(produtos);
+});
+
+/**
+ * Esgotar ou repor um item. Só mexe no campo "disponivel"; preço, nome e o
+ * resto do cadastro continuam sendo do gestor.
+ */
+export const definirDisponibilidade = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const estabelecimentoId = req.estabelecimentoId;
+    const { id } = req.params;
+    const { disponivel } = req.body;
+
+    if (!estabelecimentoId) {
+        throw new BadRequestError('Estabelecimento não identificado');
+    }
+    if (typeof disponivel !== 'boolean') {
+        throw new BadRequestError('Informe se o item está disponível');
+    }
+
+    const produto = await prisma.produto.findFirst({
+        where: { id, categoria: { estabelecimentoId, destino: { in: areasDaFuncao(req.userTipo) } } },
+        select: { id: true },
+    });
+    if (!produto) {
+        throw new NotFoundError('Item não encontrado na sua área');
+    }
+
+    const atualizado = await prisma.produto.update({
+        where: { id },
+        data: { disponivel },
+        select: { id: true, nome: true, disponivel: true },
+    });
+    notificarCardapio(estabelecimentoId);
+
+    logger.info('Disponibilidade alterada pela produção', { produtoId: id, disponivel, userId: req.userId });
+    res.json(atualizado);
 });

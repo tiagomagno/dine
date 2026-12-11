@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { clienteService } from '@/services/cliente.service';
 import { toast } from 'react-hot-toast';
-import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, QrCode, Clock, Copy, Search, PlayCircle, LayoutGrid } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, Receipt, CheckCircle, Loader2, Star, User, Phone, ArrowRight, Clock, Copy, Search, PlayCircle, LayoutGrid } from 'lucide-react';
 import { ProdutoMidia } from '@/components/loja/ProdutoMidia';
 import { BarraOferta, MenuLoja, HeroLoja, SeloNota, TituloSecao, CardProduto, Carrossel, RodapeLoja, PainelContato, PainelComanda, MenuInferior, iconeCategoria } from '@/components/loja/Vitrine';
 import { redesDaLoja } from '@/lib/redesSociais';
@@ -18,6 +18,10 @@ import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 import { nomeMesa } from '@/lib/mesa';
+import { ChamarGarcom } from '@/components/loja/ChamarGarcom';
+import { PerfilCasa } from '@/components/loja/PerfilCasa';
+import { PedidoEnviado, type ItemEnviado } from '@/components/loja/PedidoEnviado';
+import { avisarPronto, novosProntos, prepararAviso } from '@/lib/aviso';
 const CORES_PADRAO = '#F26B21';
 const TODAS = '__todas__';
 /** Marca que o cliente escolheu o tema na mão (aí o tema padrão da loja não se impõe) */
@@ -75,13 +79,24 @@ export default function LojaPage() {
     // desta comanda) quando um pedido muda de status; a tela relê a comanda.
     // Reserva: relê a cada 30s e ao voltar para a tela (celular desbloqueado).
     const codigoComanda: string | undefined = comanda?.codigo;
+    const pedidosRef = useRef<any[]>([]);
+    pedidosRef.current = comanda?.pedidos ?? [];
     useEffect(() => {
         if (!codigoComanda || modoPreview) return;
         let ativo = true;
+        const liberarAviso = prepararAviso();
         const reler = async () => {
             try {
                 const atual = await clienteService.obterComanda(codigoComanda);
-                if (ativo) setComanda(atual);
+                if (!ativo) return;
+                const pedidos = atual.pedidos ?? [];
+                if (atual.tipoComanda !== 'delivery' && novosProntos(pedidosRef.current, pedidos).length > 0) {
+                    avisarPronto();
+                    toast.success('Seu pedido está pronto!', { duration: 8000 });
+                }
+                // O aviso só toca na mudança para "pronto"
+                pedidosRef.current = pedidos;
+                setComanda(atual);
             } catch { /* mantém o que já tinha */ }
         };
         const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
@@ -93,11 +108,53 @@ export default function LojaPage() {
         document.addEventListener('visibilitychange', aoVoltar);
         return () => {
             ativo = false;
+            liberarAviso();
             socket.disconnect();
             clearInterval(intervalo);
             document.removeEventListener('visibilitychange', aoVoltar);
         };
     }, [codigoComanda, modoPreview]);
+
+    // Item esgotado ou reposto: a cozinha/bar muda e a loja aberta relê o
+    // cardápio na hora (e ao voltar para a tela, se o aviso tiver se perdido)
+    const lojaId: string | undefined = estabelecimento?.id;
+    useEffect(() => {
+        if (!lojaId || fase !== 'catalogo') return;
+        let ativo = true;
+        const reler = async () => {
+            try {
+                const dados = await clienteService.visualizarCardapio(lojaId);
+                if (ativo) setCardapio(dados.categorias);
+            } catch { /* mantém o que já tinha */ }
+        };
+        const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
+        socket.on('connect', () => socket.emit('join:cardapio', lojaId));
+        socket.on('cardapio:atualizado', reler);
+        const aoVoltar = () => { if (document.visibilityState === 'visible') reler(); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            ativo = false;
+            socket.disconnect();
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
+    }, [lojaId, fase]);
+
+    // O que esgotou sai da sacola (e o detalhe do item, se aberto, fecha)
+    useEffect(() => {
+        if (cardapio.length === 0) return;
+        const disponiveis = new Set(cardapio.flatMap((c: any) => (c.produtos ?? []).map((p: any) => p.id)));
+        const fora = carrinho.filter((item) => !disponiveis.has(item.produtoId));
+        if (fora.length > 0) {
+            setCarrinho((atual) => atual.filter((item) => disponiveis.has(item.produtoId)));
+            toast.error(`Esgotou e saiu da sacola: ${fora.map((i) => i.produto.nome).join(', ')}`, { duration: 8000 });
+        }
+        if (produtoModal && !disponiveis.has(produtoModal.id)) {
+            setProdutoModal(null);
+            toast.error(`${produtoModal.nome} acabou de esgotar`);
+        }
+        // Só quando o cardápio muda
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cardapio]);
 
     // Menu inferior: "Início" no topo, "Cardápio" depois de rolar até ele
     useEffect(() => {
@@ -111,6 +168,11 @@ export default function LojaPage() {
     }, [fase]);
     const [carregandoComanda, setCarregandoComanda] = useState(false);
     const [sending, setSending] = useState(false);
+    // Trava imediata contra toque duplo (o botão só desabilita no próximo desenho)
+    const enviandoRef = useRef(false);
+    // Itens do último envio: enquanto houver, mostra a confirmação
+    const [enviado, setEnviado] = useState<ItemEnviado[] | null>(null);
+    const fecharEnviado = useCallback(() => setEnviado(null), []);
     const [pedidoMinimo, setPedidoMinimo] = useState<number | null>(null);
 
     // Modal de adicionais
@@ -409,10 +471,12 @@ export default function LojaPage() {
             return;
         }
 
+        if (enviandoRef.current) return;
+        enviandoRef.current = true;
         setSending(true);
         const pedidosAntes = comanda?.pedidos?.length ?? 0;
         const concluirEnvio = async () => {
-            toast.success('Pedido enviado! 👨‍🍳');
+            setEnviado(carrinho);
             setCarrinho([]);
             setShowCarrinho(false);
             const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
@@ -445,6 +509,7 @@ export default function LojaPage() {
             } catch { /* sem como conferir: trata como erro */ }
             toast.error('Não foi possível enviar o pedido. Tente de novo.');
         } finally {
+            enviandoRef.current = false;
             setSending(false);
         }
     };
@@ -660,29 +725,35 @@ export default function LojaPage() {
 
     // ── Fase: check-in (nome/telefone) para mesa ou pedido individual presencial ──
     if (fase === 'checkin') {
-        const corBrand = (estabelecimento?.configuracoes?.corPrimaria as string) || CORES_PADRAO;
         return (
-            <div style={{ '--brand': corBrand } as React.CSSProperties} className="relative min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col justify-center py-12 px-6 lg:px-8">
-                <div className="sm:mx-auto sm:w-full sm:max-w-md">
-                    <div className="mx-auto h-20 w-20 rounded-full flex items-center justify-center mb-6 bg-[var(--brand)]/10">
-                        <QrCode className="h-10 w-10 text-[var(--brand)]" />
-                    </div>
-                    <h2 className="text-center text-3xl font-extrabold text-gray-900 dark:text-white">
-                        Bem-vindo ao {estabelecimento?.nome}
-                    </h2>
+            <div style={variaveisLoja} className="relative min-h-screen bg-gray-50 dark:bg-[#0e0e0e] flex flex-col pb-12">
+                <PerfilCasa
+                    nome={nomeLoja}
+                    logoUrl={logoUrl}
+                    iniciais={iniciaisLoja}
+                    capaUrl={capaUrl}
+                    capaPosicaoY={typeof cfg.capaPosicaoY === 'number' ? cfg.capaPosicaoY : 50}
+                    apresentacao={(cfg.bannerTexto as string) || undefined}
+                    aberto={statusHorario.aberto}
+                    textoStatus={statusHorario.texto}
+                    endereco={enderecoLoja}
+                    redes={redesDaLoja(cfg)}
+                />
+
+                <div className="mt-6 px-6 sm:mx-auto sm:w-full sm:max-w-md text-center">
                     {mesaId && mesaInfo?.mesa && (
-                        <p className="mt-2 text-center text-xl text-gray-600 dark:text-neutral-400">
+                        <p className="text-xl text-gray-600 dark:text-neutral-400">
                             Você está na <span className="font-bold text-gray-900 dark:text-white">{nomeMesa(mesaInfo.mesa.numero)}</span>
                         </p>
                     )}
                     {mesaId && (
-                        <p className="mt-2 text-center text-sm text-gray-500 dark:text-neutral-400">
+                        <p className="mt-2 text-sm text-gray-500 dark:text-neutral-400">
                             Cada pessoa da mesa tem a sua própria comanda. Informe seu nome para o garçom saber de quem é o pedido.
                         </p>
                     )}
                 </div>
 
-                <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+                <div className="mt-6 px-6 w-full sm:mx-auto sm:max-w-md">
                     <div className="bg-white dark:bg-neutral-900 py-8 px-6 shadow rounded-lg sm:px-10 border border-transparent dark:border-neutral-800">
                         {mesaId && mesaInfo?.mesa?.capacidade > 0 && mesaInfo.pessoasNaMesa >= mesaInfo.mesa.capacidade ? (
                             // Mesa cheia: uma comanda por pessoa, até a capacidade
@@ -733,7 +804,7 @@ export default function LojaPage() {
                                 <button
                                     type="submit"
                                     disabled={enviandoCheckin}
-                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-[var(--brand)] hover:opacity-90 disabled:opacity-70 transition-all gap-2 items-center"
+                                    className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-[var(--cor-botao)] hover:opacity-90 disabled:opacity-70 transition-all gap-2 items-center"
                                 >
                                     {enviandoCheckin ? <Loader2 className="animate-spin h-5 w-5" /> : <>Abrir Comanda <ArrowRight className="h-5 w-5" /></>}
                                 </button>
@@ -742,7 +813,7 @@ export default function LojaPage() {
                     </div>
                 </div>
 
-                <div className="absolute top-4 right-4">
+                <div className="absolute top-4 right-4 rounded-full bg-white/90 dark:bg-black/60">
                     <ThemeToggle onToggle={() => localStorage.setItem(CHAVE_TEMA_CLIENTE, '1')} />
                 </div>
             </div>
@@ -908,7 +979,35 @@ export default function LojaPage() {
                 temComanda={!!comanda}
             />
 
+            {enviado && (
+                <PedidoEnviado
+                    itens={enviado}
+                    mesa={nomeMesa(comanda?.mesaRelacao?.numero ?? mesaInfo?.mesa?.numero ?? comanda?.mesa)}
+                    onFechar={fecharEnviado}
+                    onAcompanhar={() => { fecharEnviado(); abrirComanda(); }}
+                />
+            )}
+
+            {comanda && !modoDelivery && !modoPreview && comanda.tipoComanda !== 'delivery' && (
+                <ChamarGarcom
+                    chamando={comanda.chamandoGarcom === true}
+                    contaPedida={comanda.contaPedida === true}
+                    onChamar={async () => {
+                        await clienteService.chamarGarcom(comanda.codigo);
+                        setComanda((atual: any) => (atual ? { ...atual, chamandoGarcom: true } : atual));
+                    }}
+                />
+            )}
+
             <PainelComanda
+                onPedirConta={modoPreview || modoDelivery ? undefined : async (forma) => {
+                    try {
+                        await clienteService.pedirConta(comanda.codigo, forma);
+                        setComanda((atual: any) => (atual ? { ...atual, chamandoGarcom: true, contaPedida: true } : atual));
+                    } catch {
+                        toast.error('Não foi possível pedir a conta. Chame o garçom.');
+                    }
+                }}
                 aberto={showComanda}
                 onFechar={() => setShowComanda(false)}
                 comanda={comanda}

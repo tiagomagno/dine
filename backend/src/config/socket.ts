@@ -39,3 +39,14 @@ export function notificarComanda(comandaId: string) {
         ioInstance.to(`comanda:${comandaId}`).emit('comanda:atualizada', { comandaId });
     } catch { /* tempo real é melhor esforço */ }
 }
+
+/**
+ * Avisa as lojas abertas que o cardápio mudou (item esgotou ou voltou). Só um
+ * sinal, sem dados: a tela relê o cardápio pela rota pública de sempre.
+ */
+export function notificarCardapio(estabelecimentoId: string) {
+    if (!ioInstance) return;
+    try {
+        ioInstance.to(`cardapio:${estabelecimentoId}`).emit('cardapio:atualizado');
+    } catch { /* tempo real é melhor esforço */ }
+}
