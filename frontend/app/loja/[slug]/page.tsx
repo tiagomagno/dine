@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { clienteService } from '@/services/cliente.service';
 import { toast } from 'react-hot-toast';
@@ -18,6 +18,7 @@ import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 import { nomeMesa } from '@/lib/mesa';
+import { PedidoEnviado, type ItemEnviado } from '@/components/loja/PedidoEnviado';
 import { avisarPronto, novosProntos, prepararAviso } from '@/lib/aviso';
 const CORES_PADRAO = '#F26B21';
 const TODAS = '__todas__';
@@ -165,6 +166,11 @@ export default function LojaPage() {
     }, [fase]);
     const [carregandoComanda, setCarregandoComanda] = useState(false);
     const [sending, setSending] = useState(false);
+    // Trava imediata contra toque duplo (o botão só desabilita no próximo desenho)
+    const enviandoRef = useRef(false);
+    // Itens do último envio: enquanto houver, mostra a confirmação
+    const [enviado, setEnviado] = useState<ItemEnviado[] | null>(null);
+    const fecharEnviado = useCallback(() => setEnviado(null), []);
     const [pedidoMinimo, setPedidoMinimo] = useState<number | null>(null);
 
     // Modal de adicionais
@@ -463,10 +469,12 @@ export default function LojaPage() {
             return;
         }
 
+        if (enviandoRef.current) return;
+        enviandoRef.current = true;
         setSending(true);
         const pedidosAntes = comanda?.pedidos?.length ?? 0;
         const concluirEnvio = async () => {
-            toast.success('Pedido enviado! 👨‍🍳');
+            setEnviado(carrinho);
             setCarrinho([]);
             setShowCarrinho(false);
             const comandaAtualizada = await clienteService.obterComanda(comanda.codigo);
@@ -499,6 +507,7 @@ export default function LojaPage() {
             } catch { /* sem como conferir: trata como erro */ }
             toast.error('Não foi possível enviar o pedido. Tente de novo.');
         } finally {
+            enviandoRef.current = false;
             setSending(false);
         }
     };
@@ -961,6 +970,15 @@ export default function LojaPage() {
                 pedidosComanda={comanda?.pedidos?.length ?? 0}
                 temComanda={!!comanda}
             />
+
+            {enviado && (
+                <PedidoEnviado
+                    itens={enviado}
+                    mesa={nomeMesa(comanda?.mesaRelacao?.numero ?? mesaInfo?.mesa?.numero ?? comanda?.mesa)}
+                    onFechar={fecharEnviado}
+                    onAcompanhar={() => { fecharEnviado(); abrirComanda(); }}
+                />
+            )}
 
             <PainelComanda
                 aberto={showComanda}
