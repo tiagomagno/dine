@@ -112,6 +112,47 @@ export default function LojaPage() {
         };
     }, [codigoComanda, modoPreview]);
 
+    // Item esgotado ou reposto: a cozinha/bar muda e a loja aberta relê o
+    // cardápio na hora (e ao voltar para a tela, se o aviso tiver se perdido)
+    const lojaId: string | undefined = estabelecimento?.id;
+    useEffect(() => {
+        if (!lojaId || fase !== 'catalogo') return;
+        let ativo = true;
+        const reler = async () => {
+            try {
+                const dados = await clienteService.visualizarCardapio(lojaId);
+                if (ativo) setCardapio(dados.categorias);
+            } catch { /* mantém o que já tinha */ }
+        };
+        const socket = io(config.socketUrl, { transports: ['websocket', 'polling'] });
+        socket.on('connect', () => socket.emit('join:cardapio', lojaId));
+        socket.on('cardapio:atualizado', reler);
+        const aoVoltar = () => { if (document.visibilityState === 'visible') reler(); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            ativo = false;
+            socket.disconnect();
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
+    }, [lojaId, fase]);
+
+    // O que esgotou sai da sacola (e o detalhe do item, se aberto, fecha)
+    useEffect(() => {
+        if (cardapio.length === 0) return;
+        const disponiveis = new Set(cardapio.flatMap((c: any) => (c.produtos ?? []).map((p: any) => p.id)));
+        const fora = carrinho.filter((item) => !disponiveis.has(item.produtoId));
+        if (fora.length > 0) {
+            setCarrinho((atual) => atual.filter((item) => disponiveis.has(item.produtoId)));
+            toast.error(`Esgotou e saiu da sacola: ${fora.map((i) => i.produto.nome).join(', ')}`, { duration: 8000 });
+        }
+        if (produtoModal && !disponiveis.has(produtoModal.id)) {
+            setProdutoModal(null);
+            toast.error(`${produtoModal.nome} acabou de esgotar`);
+        }
+        // Só quando o cardápio muda
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cardapio]);
+
     // Menu inferior: "Início" no topo, "Cardápio" depois de rolar até ele
     useEffect(() => {
         const aoRolar = () => {
