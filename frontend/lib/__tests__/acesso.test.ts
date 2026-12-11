@@ -8,7 +8,7 @@ describe('acesso por função', () => {
 
     it.each([
         ['GARCOM', ['/garcom', '/garcom/comanda/1', '/comandas'], ['/admin/dashboard', '/cozinha', '/caixa']],
-        ['COZINHA', ['/cozinha', '/bar', '/sobremesas'], ['/admin/produtos', '/garcom']],
+        ['COZINHA', ['/cozinha', '/sobremesas'], ['/bar', '/admin/produtos', '/garcom']],
         ['BAR', ['/bar'], ['/cozinha', '/comandas', '/barato']],
     ] as const)('%s só acessa as próprias telas', (funcao, sim, nao) => {
         sim.forEach((c) => expect(podeAcessar(funcao, c)).toBe(true));

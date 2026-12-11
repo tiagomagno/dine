@@ -3,12 +3,10 @@ import type { User, UserRole } from '@/types/auth';
 /**
  * Telas que cada função da equipe acessa. Quem não está aqui (ADMIN) vê tudo.
  * Isto organiza a interface; a permissão de verdade é conferida pela API.
- *
- * A cozinha também acessa o Bar: há casas em que o bar não tem tela própria.
  */
 const TELAS_POR_FUNCAO: Partial<Record<UserRole, string[]>> = {
     GARCOM: ['/garcom', '/comandas'],
-    COZINHA: ['/cozinha', '/bar', '/sobremesas'],
+    COZINHA: ['/cozinha', '/sobremesas'],
     BAR: ['/bar'],
     ENTREGADOR: ['/entregador'],
 };

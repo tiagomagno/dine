@@ -134,7 +134,7 @@ export default function PainelSidebar({ isDeliveryOnly = false, mobileOpen = fal
         const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
         const token = localStorage.getItem('token');
         // Contadores só para quem acessa a produção (o garçom não tem essa permissão)
-        if (!token || !podeAcessar(funcao, '/bar')) return;
+        if (!token || !(podeAcessar(funcao, '/cozinha') || podeAcessar(funcao, '/bar'))) return;
 
         const carregarBadges = async () => {
             try {
