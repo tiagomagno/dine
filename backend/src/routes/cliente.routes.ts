@@ -52,6 +52,12 @@ router.post('/pedidos', validate(criarPedidoClienteSchema), clienteController.cr
 router.get('/comandas/:codigo', validate(visualizarComandaSchema), clienteController.visualizarComanda);
 
 /**
+ * @route POST /api/cliente/comandas/:codigo/chamar-garcom
+ * @desc Chamar o garçom (um chamado em aberto por comanda)
+ */
+router.post('/comandas/:codigo/chamar-garcom', validate(visualizarComandaSchema), clienteController.chamarGarcom);
+
+/**
  * @route POST /api/cliente/pagamento/iniciar
  * @desc Iniciar cobrança real (gateway BYOG do estabelecimento) de um pedido ou da comanda inteira
  */

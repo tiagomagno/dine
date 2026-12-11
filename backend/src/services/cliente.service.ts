@@ -8,7 +8,8 @@ import { pedidoService } from './pedido.service.js';
 import { produtoService } from './produto.service.js';
 import { pedidoInclude } from '../utils/prisma-includes.js';
 import { gerarCodigoComanda, calcularTotalComanda, recalcularTotalComanda } from '../utils/comanda-utils.js';
-import { getIO } from '../config/socket.js';
+import { getIO, isIOInitialized } from '../config/socket.js';
+import { registrarChamado, temChamado } from './chamado.service.js';
 import { logger } from '../utils/logger.js';
 import { dentroDoHorarioFuncionamento } from '../utils/horario.js';
 import {
@@ -112,7 +113,30 @@ export class ClienteService {
         const totalAcumulado = comanda.pedidos
             .filter((p) => p.status !== 'cancelado')
             .reduce((sum, p) => sum + Number(p.total), 0);
-        return { ...comanda, totalAcumulado };
+        const chamandoGarcom = temChamado(comanda.estabelecimentoId, comanda.id);
+        return { ...comanda, totalAcumulado, chamandoGarcom };
+    }
+
+    /**
+     * Cliente chama o garçom. O código da comanda é o que dá acesso, como nas
+     * outras rotas públicas dela.
+     */
+    async chamarGarcom(codigo: string) {
+        const comanda = await comandaService.buscarPorCodigo(codigo);
+        if (!['ativa', 'aguardando_pagamento', 'paga'].includes(comanda.status) || comanda.tipoComanda === 'delivery') {
+            throw new BadRequestError('Não é possível chamar o garçom para esta comanda');
+        }
+
+        const { chamado, novo } = registrarChamado(comanda.estabelecimentoId, {
+            comandaId: comanda.id,
+            nomeCliente: comanda.nomeCliente,
+            mesa: comanda.mesaRelacao?.numero ?? comanda.mesa ?? null,
+        });
+        // Só o primeiro toque alerta a equipe
+        if (novo && isIOInitialized()) {
+            getIO().to(`estabelecimento:${comanda.estabelecimentoId}`).emit('garcom:chamado', chamado);
+        }
+        return { chamandoGarcom: true };
     }
 
     /**

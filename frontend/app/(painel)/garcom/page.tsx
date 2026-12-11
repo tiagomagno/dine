@@ -27,6 +27,13 @@ function minutosDesde(iso?: string) {
     return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
 }
 
+interface Chamado {
+    comandaId: string;
+    nomeCliente: string;
+    mesa: string | null;
+    criadoEm: string;
+}
+
 type Aba = 'prontos' | 'andamento' | 'cardapio';
 
 export default function GarcomPage() {
@@ -34,6 +41,7 @@ export default function GarcomPage() {
     const [entregas, setEntregas] = useState<Entrega[]>([]);
     const [andamento, setAndamento] = useState<Entrega[]>([]);
     const [aba, setAba] = useState<Aba>('prontos');
+    const [chamados, setChamados] = useState<Chamado[]>([]);
     const [loading, setLoading] = useState(true);
     const [entregando, setEntregando] = useState<string | null>(null);
 
@@ -42,13 +50,15 @@ export default function GarcomPage() {
         if (!token) { router.push('/auth/login'); return; }
         const headers = { 'Authorization': `Bearer ${token}` };
         try {
-            const [resEntregas, resAndamento] = await Promise.all([
+            const [resEntregas, resAndamento, resChamados] = await Promise.all([
                 fetch(`${config.apiUrl}/garcom/entregas`, { headers }),
                 fetch(`${config.apiUrl}/garcom/andamento`, { headers }),
+                fetch(`${config.apiUrl}/garcom/chamados`, { headers }),
             ]);
             if (resEntregas.status === 401) { toast.error('Sessão expirada'); router.push('/auth/login'); return; }
             if (resEntregas.ok) setEntregas(await resEntregas.json());
             if (resAndamento.ok) setAndamento(await resAndamento.json());
+            if (resChamados.ok) setChamados(await resChamados.json());
         } catch {
             if (!silencioso) toast.error('Erro ao carregar pedidos');
         } finally {
@@ -64,10 +74,12 @@ export default function GarcomPage() {
         document.addEventListener('visibilitychange', aoVoltar);
         const aoFicarPronto = () => { carregar(true); };
         window.addEventListener('dine:pedido-pronto', aoFicarPronto);
+        window.addEventListener('dine:chamado', aoFicarPronto);
         return () => {
             clearInterval(poll);
             document.removeEventListener('visibilitychange', aoVoltar);
             window.removeEventListener('dine:pedido-pronto', aoFicarPronto);
+            window.removeEventListener('dine:chamado', aoFicarPronto);
         };
     }, [carregar]);
 
@@ -90,6 +102,19 @@ export default function GarcomPage() {
         } finally {
             setEntregando(null);
             carregar(true);
+        }
+    };
+
+    const atenderChamado = async (comandaId: string) => {
+        try {
+            const res = await fetch(`${config.apiUrl}/garcom/chamados/${comandaId}/atender`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            });
+            if (!res.ok) throw new Error();
+            setChamados((lista) => lista.filter((c) => c.comandaId !== comandaId));
+        } catch {
+            toast.error('Não foi possível marcar o chamado');
         }
     };
 
@@ -127,6 +152,23 @@ export default function GarcomPage() {
                     Ao vivo
                 </span>
             </div>
+
+            {/* Chamados ficam acima das abas: aparecem em qualquer uma */}
+            {chamados.length > 0 && (
+                <ul aria-label="Mesas chamando" className="space-y-2">
+                    {chamados.map((c) => (
+                        <li key={c.comandaId} className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
+                            <div className="min-w-0">
+                                <p className="text-[11px] uppercase tracking-wide text-amber-700">🔔 Chamando · {minutosDesde(c.criadoEm)} min</p>
+                                <p className="text-sm font-bold text-gray-900 break-words">{nomeMesa(c.mesa) || 'Sem mesa'} · {c.nomeCliente}</p>
+                            </div>
+                            <button onClick={() => atenderChamado(c.comandaId)} className="shrink-0 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+                                Atendi
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
 
             <div role="tablist" className="flex gap-1 border-b border-gray-200">
                 {([

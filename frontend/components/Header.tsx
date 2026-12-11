@@ -9,7 +9,7 @@ import { config } from '@/lib/config';
 import { obterStatusHorario } from '@/lib/horario';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { avisarPronto, prepararAviso } from '@/lib/aviso';
+import { avisarChamado, avisarPronto, prepararAviso } from '@/lib/aviso';
 import { nomeMesa } from '@/lib/mesa';
 
 interface HeaderProps {
@@ -127,6 +127,14 @@ export default function Header({ userName, nomeCompleto, userRole, estabelecimen
             // A tela do garçom recarrega na hora, sem esperar o próximo ciclo
             window.dispatchEvent(new Event('dine:pedido-pronto'));
         });
+        socket.on('garcom:chamado', (chamado) => {
+            if (!garcom) return;
+            avisarChamado({ som: localStorage.getItem('somNotificacao') !== 'false' });
+            toast(`🔔 ${nomeMesa(chamado?.mesa) || 'Sem mesa'} · ${chamado?.nomeCliente ?? ''} está chamando`, { duration: 8000 });
+            window.dispatchEvent(new Event('dine:chamado'));
+        });
+        // Outro garçom assumiu: a lista dos demais se atualiza
+        socket.on('garcom:atendido', () => window.dispatchEvent(new Event('dine:chamado')));
         socket.on('pedido:novo', () => {
             if (garcom) return;
             atualizarSino();

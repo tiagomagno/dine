@@ -18,6 +18,7 @@ import { config } from '@/lib/config';
 import { fetchFeatureFlagsPublicas, DEFAULT_FEATURES, type FeatureKey } from '@/lib/features';
 
 import { nomeMesa } from '@/lib/mesa';
+import { ChamarGarcom } from '@/components/loja/ChamarGarcom';
 import { PerfilCasa } from '@/components/loja/PerfilCasa';
 import { PedidoEnviado, type ItemEnviado } from '@/components/loja/PedidoEnviado';
 import { avisarPronto, novosProntos, prepararAviso } from '@/lib/aviso';
@@ -984,6 +985,16 @@ export default function LojaPage() {
                     mesa={nomeMesa(comanda?.mesaRelacao?.numero ?? mesaInfo?.mesa?.numero ?? comanda?.mesa)}
                     onFechar={fecharEnviado}
                     onAcompanhar={() => { fecharEnviado(); abrirComanda(); }}
+                />
+            )}
+
+            {comanda && !modoDelivery && !modoPreview && comanda.tipoComanda !== 'delivery' && (
+                <ChamarGarcom
+                    chamando={comanda.chamandoGarcom === true}
+                    onChamar={async () => {
+                        await clienteService.chamarGarcom(comanda.codigo);
+                        setComanda((atual: any) => (atual ? { ...atual, chamandoGarcom: true } : atual));
+                    }}
                 />
             )}
 

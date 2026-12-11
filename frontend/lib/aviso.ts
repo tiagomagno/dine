@@ -30,12 +30,12 @@ export function prepararAviso(): () => void {
     };
 }
 
-function tocarSomPronto() {
+function tocarNotas(notas: number[]) {
     const ctx = obterContexto();
     if (!ctx) return;
     ctx.resume().catch(() => {});
-    // Três notas subindo, mais altas que o aviso de pedido novo (salão barulhento)
-    [880, 1175, 1568].forEach((freq, i) => {
+    // Mais alto que o aviso de pedido novo (salão barulhento)
+    notas.forEach((freq, i) => {
         const inicio = ctx.currentTime + i * 0.18;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -51,12 +51,22 @@ function tocarSomPronto() {
     });
 }
 
-export function avisarPronto({ som = true }: { som?: boolean } = {}) {
+function avisar(vibracao: number[], notas: number[], som: boolean) {
     // iPhone não tem vibração no navegador; Android vibra mesmo com o som desligado
-    try { navigator.vibrate?.([300, 150, 300]); } catch { /* sem suporte */ }
+    try { navigator.vibrate?.(vibracao); } catch { /* sem suporte */ }
     if (som) {
-        try { tocarSomPronto(); } catch { /* Web Audio indisponível */ }
+        try { tocarNotas(notas); } catch { /* Web Audio indisponível */ }
     }
+}
+
+/** Pedido pronto: dois toques longos, três notas subindo */
+export function avisarPronto({ som = true }: { som?: boolean } = {}) {
+    avisar([300, 150, 300], [880, 1175, 1568], som);
+}
+
+/** Mesa chamando: três toques curtos, duas notas repetidas (dá para distinguir sem olhar) */
+export function avisarChamado({ som = true }: { som?: boolean } = {}) {
+    avisar([150, 100, 150, 100, 150], [1320, 990, 1320, 990], som);
 }
 
 /** Pedidos que passaram para "pronto" entre duas leituras da comanda */

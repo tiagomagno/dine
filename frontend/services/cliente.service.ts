@@ -46,6 +46,11 @@ export const clienteService = {
         return response.data as { valido: boolean; cupomId: string; desconto: number; tipo: string; mensagem: string };
     },
 
+    chamarGarcom: async (codigo: string) => {
+        const response = await api.post(`/cliente/comandas/${codigo}/chamar-garcom`);
+        return response.data as { chamandoGarcom: boolean };
+    },
+
     obterComanda: async (codigo: string) => {
         const response = await api.get(`/cliente/comandas/${codigo}`);
         return response.data;

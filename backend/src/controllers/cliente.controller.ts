@@ -38,6 +38,12 @@ export const visualizarComanda = asyncHandler(async (req: AuthRequest, res: Resp
     res.json(comanda);
 });
 
+/** Chamar o garçom até a mesa */
+export const chamarGarcom = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { codigo } = req.params;
+    res.json(await clienteService.chamarGarcom(codigo));
+});
+
 /** Iniciar cobrança real (gateway BYOG) de um pedido ou da comanda inteira */
 export const iniciarPagamento = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { comandaCodigo, pedidoId, metodo } = req.body;
